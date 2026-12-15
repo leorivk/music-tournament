@@ -10,9 +10,8 @@ import { Stage, toggleFullscreen } from "../components/Stage";
 import { TrackTable } from "../components/TrackTable";
 import { cachedRoom, clearJustCreated, justCreated, refreshRooms, roomHue, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
 import { useWide } from "../useWide";
-import { openNewRoom } from "../components/NewRoomDialog";
 import { checkYouTubePlayable, SongPlayer } from "../players";
-import { Link, navigate } from "../router";
+import { Link } from "../router";
 
 // 방 화면 하나로 끝까지 간다: 곡 모으기 → 곡 공개 → 토너먼트 → 결과.
 // 모두 같은 주소를 보고, 호스트에게만 진행 버튼이 보인다.
@@ -878,6 +877,7 @@ function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy:
               ) : (
                 !state.isHost && <p className="muted small top-gap">누가 낸 곡인지는 호스트가 공개하면 보여요.</p>
               )}
+              {(canReveal || state.isHost) && (
               <div className="row wrap champion-actions">
                 {canReveal && (
                   <button className="primary" disabled={busy} onClick={revealSubmitters}>
@@ -889,10 +889,8 @@ function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy:
                     결승 다시 고르기
                   </button>
                 )}
-                <button className="ghost" onClick={() => openNewRoom() || navigate("/")}>
-                  새 방 만들기
-                </button>
               </div>
+              )}
               {state.isHost && (
                 <p className="keys left-text">
                   <kbd>Z</kbd> 결승 다시 고르기
