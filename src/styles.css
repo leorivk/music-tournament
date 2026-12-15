@@ -723,3 +723,32 @@ button.nudge:not(:disabled) { animation: nudge 1.6s ease-in-out 2; }
   .host-actions { justify-content: flex-start; }
   .host-actions .room-code { flex-basis: 100%; margin: 0 0 0.25rem; }
 }
+
+/* 끝난 방: 방 머리를 우승 화면으로 (표지·곡 이름이 한 번만 나오게) */
+.winner-hero { position: relative; overflow: hidden; }
+.winner-hero.band { display: block; padding-top: 4rem; }
+.winner-main { position: relative; display: flex; align-items: flex-end; gap: 1.75rem; }
+.winner-hero .band-cover.champion-art { width: 216px; height: 216px; border-radius: 6px; }
+.winner-eyebrow { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.winner-room { font-weight: 700; font-size: 0.9375rem; color: rgba(255, 255, 255, 0.88); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.winner-eyebrow .champion-badge { font-size: 0.8125rem; padding: 0.15rem 0.65rem; flex-shrink: 0; }
+.winner-title { font-size: clamp(2.25rem, 4vw, 4rem); margin: 0.4rem 0 0.35rem; }
+.winner-title.long { font-size: clamp(1.75rem, 2.8vw, 2.75rem); }
+.winner-hero .champion-artist { margin-top: 0; color: rgba(255, 255, 255, 0.78); }
+.winner-hero .champion-submitter { margin-top: 0.5rem; }
+.winner-note { margin-top: 0.5rem; font-size: 0.875rem; color: rgba(255, 255, 255, 0.7); }
+.winner-hero .champion-actions { margin-top: 1rem; align-items: center; }
+.winner-hero .champion-actions .keys { font-size: 0.8125rem; }
+.winner-meta { margin-top: 1rem; font-size: 0.875rem; }
+.winner-hero .champion-player { width: min(38%, 460px); flex-shrink: 0; align-self: center; }
+.winner-hero.narrow {
+  --hue: 140;
+  margin: -1rem -1rem 0; padding: 1rem 1rem 1.5rem;
+  background: linear-gradient(180deg, hsl(var(--hue) 40% 32%) 0%, hsl(var(--hue) 30% 16%) 75%, var(--bg) 100%);
+}
+.winner-hero.narrow .winner-top { position: relative; margin-bottom: 1rem; }
+.winner-hero.narrow .winner-main { flex-direction: column; align-items: flex-start; gap: 1rem; }
+.winner-hero.narrow .band-cover.champion-art, .winner-hero.narrow .band-cover { width: 152px; height: 152px; }
+.winner-hero.narrow .winner-title { font-size: 1.875rem; }
+.winner-hero.narrow .winner-title.long { font-size: 1.5rem; }
+.winner-hero.narrow .champion-player { width: 100%; }

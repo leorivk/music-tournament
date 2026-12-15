@@ -207,6 +207,8 @@ export default function Room({ code }: { code: string }) {
             </button>
           </div>
         </header>
+      ) : room.status === "finished" && state.bracket?.champion ? (
+        <WinnerHero state={state} act={act} busy={busy} flash={flash} wide={wideScreen} />
       ) : wideScreen ? (
         <RoomBand state={state} stepIndex={stepIndex} />
       ) : (
@@ -831,12 +833,15 @@ function Confetti() {
   );
 }
 
-function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
+// ---------------------------------------------------------------- 끝난 방의 머리 = 우승 화면
+
+/** 끝난 방은 방 머리를 우승곡으로 채운다: 큰 표지와 큰 곡 이름, 그 위에 작게 "방 이름 · 우승". */
+function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void; wide: boolean }) {
+  const { room } = state;
   const songs = useSongMap(state);
-  const wide = useWide();
-  const b = state.bracket;
-  const champion = b?.champion ? songs[b.champion] : null;
-  const ranked = useMemo(() => rankSongs(state), [state]);
+  const rooms = useRooms();
+  const summary = rooms?.find((r) => r.code === room.code);
+  const champion = state.bracket?.champion ? songs[state.bracket.champion] : null;
 
   const redoFinal = useCallback(async () => {
     if (await act("/undo")) flash("결승을 다시 골라요");
@@ -857,57 +862,89 @@ function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy:
     return () => window.removeEventListener("keydown", onKey);
   }, [state.isHost, redoFinal]);
 
-  const canReveal = state.isHost && !state.room.showSubmitters;
+  if (!champion) return null;
+  const canReveal = state.isHost && !room.showSubmitters;
+  const owner = state.isHost || summary?.isHost ? "내 방" : summary?.hostName ? `${summary.hostName} 님의 방` : cachedRoom(room.code)?.hostName ? `${cachedRoom(room.code)!.hostName} 님의 방` : null;
+
+  return (
+    <header className={`winner-hero${wide ? " band" : " narrow"}`} style={{ "--hue": roomHue(room.code) } as React.CSSProperties} key={champion.id}>
+      <Confetti />
+      {!wide && (
+        <div className="row between winner-top">
+          <Link href="/" className="back">
+            방 목록
+          </Link>
+          <ProfileBar />
+        </div>
+      )}
+      <div className="winner-main">
+        {champion.thumbnail ? (
+          <img className="band-cover champion-art" src={fillThumb(champion.thumbnail)} alt="" />
+        ) : (
+          <img className="band-cover logo-cover" src="/logo.png" alt="" />
+        )}
+        <div className="band-text">
+          <div className="winner-eyebrow">
+            <span className="winner-room" title={room.title}>
+              {room.title}
+            </span>
+            <span className="champion-badge">우승</span>
+          </div>
+          <h1 id="room-title" tabIndex={-1} className={`band-title winner-title${champion.title.length > 28 ? " long" : ""}`} title={champion.title}>
+            {champion.title}
+          </h1>
+          {champion.artist && <p className="champion-artist">{champion.artist}</p>}
+          {champion.submitter ? (
+            <p className="champion-submitter" key={champion.submitter}>
+              <span className="muted">낸 사람</span> <strong>{champion.submitter}</strong>
+            </p>
+          ) : (
+            !state.isHost && <p className="winner-note">누가 낸 곡인지는 호스트가 공개하면 보여요.</p>
+          )}
+          {state.isHost && (
+            <div className="row wrap champion-actions">
+              {canReveal && (
+                <button className="primary" disabled={busy} onClick={revealSubmitters}>
+                  누가 냈는지 공개하기
+                </button>
+              )}
+              <button disabled={busy} onClick={redoFinal}>
+                결승 다시 고르기
+              </button>
+              {wide && (
+                <span className="keys">
+                  <kbd>Z</kbd> 결승 다시 고르기
+                </span>
+              )}
+            </div>
+          )}
+          <p className="band-meta winner-meta">
+            {owner && <strong>{owner}</strong>}
+            {owner && " · "}
+            {room.participantCount}명 · 곡 {room.entryCount}개 · 한 사람당 {room.perPerson}곡
+          </p>
+        </div>
+        {state.isHost && (
+          <div
+            className={`champion-player ${champion.platform}`}
+            style={champion.thumbnail ? ({ "--art": `url("${fillThumb(champion.thumbnail)}")` } as React.CSSProperties) : undefined}
+          >
+            <SongPlayer song={champion} clipSeconds={0} height={champion.platform === "spotify" ? 152 : undefined} />
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
+
+function Result({ state, act, busy }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
+  const songs = useSongMap(state);
+  const wide = useWide();
+  const b = state.bracket;
+  const ranked = useMemo(() => rankSongs(state), [state]);
 
   return (
     <>
-      {champion && (
-        <section className="card champion" key={champion.id}>
-          <Confetti />
-          <div className={`champion-body${state.isHost ? " with-player" : ""}`}>
-            {champion.thumbnail && <img className="champion-art" src={fillThumb(champion.thumbnail)} alt="" />}
-            <div className="champion-info">
-              <div className="champion-badge">우승</div>
-              <h2>{champion.title}</h2>
-              {champion.artist && <p className="champion-artist">{champion.artist}</p>}
-              {champion.submitter ? (
-                <p className="champion-submitter" key={champion.submitter}>
-                  <span className="muted">낸 사람</span> <strong>{champion.submitter}</strong>
-                </p>
-              ) : (
-                !state.isHost && <p className="muted small top-gap">누가 낸 곡인지는 호스트가 공개하면 보여요.</p>
-              )}
-              {(canReveal || state.isHost) && (
-              <div className="row wrap champion-actions">
-                {canReveal && (
-                  <button className="primary" disabled={busy} onClick={revealSubmitters}>
-                    누가 냈는지 공개하기
-                  </button>
-                )}
-                {state.isHost && (
-                  <button disabled={busy} onClick={redoFinal}>
-                    결승 다시 고르기
-                  </button>
-                )}
-              </div>
-              )}
-              {state.isHost && (
-                <p className="keys left-text">
-                  <kbd>Z</kbd> 결승 다시 고르기
-                </p>
-              )}
-            </div>
-            {state.isHost && (
-              <div
-                className={`champion-player ${champion.platform}`}
-                style={champion.thumbnail ? ({ "--art": `url("${fillThumb(champion.thumbnail)}")` } as React.CSSProperties) : undefined}
-              >
-                <SongPlayer song={champion} clipSeconds={0} height={champion.platform === "spotify" ? 152 : undefined} />
-              </div>
-            )}
-          </div>
-        </section>
-      )}
       <Playlists state={state} act={act} busy={busy} />
       {wide ? (
         <>
