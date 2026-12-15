@@ -434,7 +434,7 @@ a.button.small { padding: 0.35rem 0.85rem; font-size: 0.8125rem; }
 .shell .watch-vs .song-title { font-size: 1.25rem; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 /* 진행 화면 아래 재생 바 */
-.shell .stage { padding-bottom: 7rem; }
+.shell .stage { padding-bottom: calc(var(--play-bar-h, 120px) + 1.75rem); }
 .play-bar {
   position: fixed; left: 316px; right: 8px; bottom: 8px; z-index: 6; min-height: 84px;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; align-items: center;
@@ -580,7 +580,7 @@ button.danger:disabled { background: transparent; color: #6f6f6f; box-shadow: 0 
 
 /* 알림은 화면 아래 가운데, 내용을 덮지 않게 */
 .toast { bottom: 1.25rem; z-index: 20; pointer-events: none; }
-.stage-mode .toast { bottom: 7.25rem; }
+.stage-mode .toast { bottom: calc(var(--play-bar-h, 120px) + 1.25rem); }
 .page:has(.pick-bar) .toast { bottom: 6.25rem; }
 
 /* 휴대폰 방 목록 */
@@ -647,7 +647,7 @@ a.room-item:hover { background: #2a2a2a; }
 .clip-progress.on .clip-time { color: var(--text); }
 button.nudge:not(:disabled) { animation: nudge 1.6s ease-in-out 2; }
 @keyframes nudge { 50% { box-shadow: 0 0 0 6px rgba(30, 215, 96, 0.35); } }
-.stage-bracket { scroll-margin-bottom: 7.5rem; }
+.stage-bracket { scroll-margin-bottom: calc(var(--play-bar-h, 120px) + 1.5rem); }
 .play-progress { display: flex; align-items: center; gap: 0.6rem; width: 100%; max-width: 420px; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .play-controls { flex-direction: column; flex-wrap: nowrap; gap: 0.4rem; }
 .play-progress .clip-fill { background: var(--text); }

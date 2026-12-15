@@ -309,8 +309,23 @@ function PlayBar(props: {
 }) {
   const { song, playing, progress } = props;
   const pct = progress && progress.total > 0 ? Math.min(100, (progress.elapsed / progress.total) * 100) : 0;
+  const barRef = useRef<HTMLDivElement>(null);
+  // 재생 바 높이를 CSS 변수로 알려 줘서, 바가 아래 내용(단축키 안내 등)을 가리지 않게 해요.
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--play-bar-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--play-bar-h");
+    };
+  }, []);
   return (
-    <div className="play-bar" role="region" aria-label="지금 나오는 곡">
+    <div className="play-bar" ref={barRef} role="region" aria-label="지금 나오는 곡">
       <div className="play-now">
         {song.thumbnail ? <img src={fillThumb(song.thumbnail)} alt="" /> : <span className="play-thumb" />}
         <div className="play-text">
