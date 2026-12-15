@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { tokens, useProfile } from "./api";
 import { Link, navigate, usePath } from "./router";
+import { Shell } from "./components/Shell";
 import Admin from "./pages/Admin";
 import Lobby from "./pages/Lobby";
 import Room from "./pages/Room";
@@ -26,8 +27,20 @@ export default function App() {
   // 관리자 화면은 내 정보 없이 비밀번호로만 들어간다
   if (path === "/admin" || path === "/admin/") return <Admin />;
   if (!profile) return <Welcome />;
-  if (room) return <Room code={room[1].toUpperCase()} />;
-  if (path === "/" || path === "") return <Lobby />;
+  if (room) {
+    const code = room[1].toUpperCase();
+    return (
+      <Shell>
+        <Room key={code} code={code} />
+      </Shell>
+    );
+  }
+  if (path === "/" || path === "")
+    return (
+      <Shell>
+        <Lobby />
+      </Shell>
+    );
   return (
     <main className="page">
       <h1>페이지를 찾지 못했어요</h1>

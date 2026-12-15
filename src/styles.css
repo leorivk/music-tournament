@@ -328,3 +328,131 @@ a.button.small { padding: 0.35rem 0.85rem; font-size: 0.8125rem; }
 .site-footer { margin-top: 2.5rem; text-align: center; font-size: 0.8125rem; }
 .site-footer a { color: var(--muted); text-decoration: none; }
 .site-footer a:hover { color: var(--text); text-decoration: underline; }
+
+/* ================================================================
+   PC 화면 (넓은 화면에서만 그려지는 배치): 스포티파이 데스크톱 앱처럼
+   검은 바탕 위에 둥근 판 두 개 — 왼쪽 사이드바(방 목록), 오른쪽 고른 방.
+   휴대폰 화면은 위의 규칙 그대로다.
+   ================================================================ */
+.shell {
+  display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 8px;
+  padding: 8px; min-height: 100vh; background: #000;
+}
+.sidebar { position: sticky; top: 8px; height: calc(100vh - 16px); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.side-panel { background: var(--bg); border-radius: 8px; padding: 1rem; }
+.side-brand { display: flex; align-items: center; gap: 0.65rem; font-weight: 800; font-size: 1.35rem; letter-spacing: -0.03em; color: var(--muted); }
+.side-brand img { width: 40px; height: 40px; }
+.side-brand:hover, .side-brand.active { color: var(--text); }
+.side-create { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+.side-create input { padding: 0.6rem 1rem; }
+.side-rooms { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.side-head { font-weight: 700; color: var(--muted); font-size: 0.9375rem; padding: 0 0.1rem; }
+.side-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0.6rem -0.5rem 0; padding-right: 2px; }
+.side-room { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.55rem 0.6rem; border-radius: 6px; min-width: 0; }
+.side-room:hover { background: #1f1f1f; }
+.side-room.active { background: #2a2a2a; }
+.side-room.done { opacity: 0.6; }
+.side-room.active.done { opacity: 1; }
+.side-room-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-room.active .side-room-title { color: var(--accent); }
+.side-room-sub { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-footer { font-size: 0.75rem; color: var(--muted); margin-top: 0.75rem; }
+.side-footer:hover { color: var(--text); text-decoration: underline; }
+
+.shell-main { background: var(--bg); border-radius: 8px; min-width: 0; position: relative; overflow: clip; }
+.topbar { position: absolute; top: 12px; right: 16px; z-index: 4; }
+.topbar .profile > button { background: rgba(0, 0, 0, 0.55); color: var(--text); }
+.shell main.page { max-width: none; margin: 0; padding: 0 2rem 6rem; }
+.shell main.page.focus { padding-top: 0.75rem; }
+.shell .focus-bar { padding-right: 15rem; min-height: 44px; }
+.shell .toast { bottom: 7.5rem; }
+
+/* 큰 머리: 방마다 다른 색의 그라데이션 + 표지 + 큰 이름 */
+.band {
+  --hue: 140;
+  display: flex; align-items: flex-end; gap: 1.75rem;
+  margin: 0 -2rem; padding: 4.5rem 2rem 1.75rem;
+  background: linear-gradient(180deg, hsl(var(--hue) 40% 36%) 0%, hsl(var(--hue) 32% 20%) 72%, var(--bg) 100%);
+}
+.band-cover { width: 216px; height: 216px; border-radius: 6px; object-fit: cover; flex-shrink: 0; background: #181818; box-shadow: 0 8px 40px rgba(0, 0, 0, 0.55); }
+.band-cover.logo-cover { object-fit: contain; padding: 18px; background: rgba(0, 0, 0, 0.4); }
+.band-cover.mosaic { display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
+.band-cover.mosaic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.band-text { flex: 1; min-width: 0; }
+.band-eyebrow { font-size: 0.875rem; font-weight: 700; }
+.band-title {
+  font-size: clamp(2.75rem, 5.2vw, 5.5rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.04;
+  margin: 0.35rem 0 0.75rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.band-meta { font-size: 0.9375rem; color: rgba(255, 255, 255, 0.82); }
+.band-meta strong { color: var(--text); }
+.band-steps { margin-top: 1.1rem; max-width: 620px; }
+.band-steps li { color: rgba(255, 255, 255, 0.55); }
+.band-steps li::before { background: rgba(255, 255, 255, 0.18); }
+.band-steps li.done { color: rgba(255, 255, 255, 0.8); }
+.band-steps li.done::before { background: rgba(255, 255, 255, 0.7); }
+.band-body { margin-top: 1.75rem; }
+.section-title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 0.75rem; }
+
+/* 곡 표: 앨범 트랙 목록처럼 */
+.track-head, .track-row { display: grid; grid-template-columns: var(--cols); gap: 1rem; align-items: center; padding: 0 1rem; }
+.track-head { height: 36px; border-bottom: 1px solid #2a2a2a; color: var(--muted); font-size: 0.8125rem; margin-bottom: 0.5rem; }
+.track-row { min-height: 60px; border-radius: 4px; }
+.track-row:hover { background: #2a2a2a; }
+.track-no { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.track-main { display: flex; gap: 0.8rem; align-items: center; min-width: 0; }
+.track-thumb { width: 44px; height: 44px; border-radius: 4px; object-fit: cover; background: #282828; flex-shrink: 0; }
+.track-text { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.track-title { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-sub { display: flex; gap: 0.4rem; align-items: center; font-size: 0.8125rem; color: var(--muted); }
+.track-artist, .track-submitter { color: var(--muted); font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track-submitter { color: var(--text); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.track-len { color: var(--muted); font-size: 0.875rem; }
+.track-action { display: flex; justify-content: flex-end; }
+
+/* 방 표(방 목록 화면) */
+.room-table-head, .room-row {
+  display: grid; grid-template-columns: 2.5rem minmax(0, 3fr) minmax(0, 1.3fr) 8rem 4rem 4rem;
+  gap: 1rem; align-items: center; padding: 0 1rem;
+}
+.room-table-head { height: 36px; border-bottom: 1px solid #2a2a2a; color: var(--muted); font-size: 0.8125rem; margin-bottom: 0.5rem; }
+.room-row { min-height: 60px; border-radius: 4px; }
+.room-row:hover { background: #2a2a2a; }
+.room-row.done { opacity: 0.6; }
+.room-row-title { display: flex; gap: 0.8rem; align-items: center; min-width: 0; }
+.room-swatch { --hue: 140; width: 44px; height: 44px; border-radius: 4px; flex-shrink: 0; background: linear-gradient(135deg, hsl(var(--hue) 45% 46%), hsl(var(--hue) 35% 18%)); }
+
+/* 곡 모으기: 내 곡과 들어온 사람을 나란히 */
+.shell .collect-cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.shell .collect-cols > .card { margin-top: 1.5rem; padding: 1.25rem; }
+.shell .host-bar { margin-top: 1.5rem; }
+
+/* 관전: 두 곡을 나란히 크게 */
+.shell .watch { padding: 2rem; }
+.shell .watch-vs { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 1.25rem; margin-top: 1.5rem; }
+.shell .watch-vs .song-card { padding: 1rem; gap: 1rem; }
+.shell .watch-vs .thumb { width: 96px; height: 96px; }
+.shell .watch-vs .song-title { font-size: 1.25rem; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* 진행 화면 아래 재생 바 */
+.shell .stage { padding-bottom: 7rem; }
+.play-bar {
+  position: fixed; left: 316px; right: 8px; bottom: 8px; z-index: 6; min-height: 84px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; align-items: center;
+  padding: 0.6rem 1rem; border-radius: 8px; background: #000; box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.6);
+}
+.play-now { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+.play-now img, .play-thumb { width: 56px; height: 56px; border-radius: 4px; object-fit: cover; background: #282828; flex-shrink: 0; }
+.play-text { min-width: 0; }
+.play-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.play-sub { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.play-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.25rem 0.75rem; }
+.play-clip { flex-basis: 100%; text-align: center; font-size: 0.75rem; color: var(--muted); }
+.play-btn { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: var(--text); }
+.play-btn:hover:not(:disabled) { background: var(--text); transform: scale(1.06); }
+.play-btn span { width: 0; height: 0; margin-left: 3px; border-left: 13px solid #000; border-top: 8px solid transparent; border-bottom: 8px solid transparent; }
+.play-btn.is-playing span { width: 12px; height: 14px; margin: 0; border: 0; border-left: 4px solid #000; border-right: 4px solid #000; }
+.play-side { display: flex; justify-content: flex-end; align-items: center; gap: 0.25rem; min-width: 0; }
+.play-round { font-weight: 700; margin-right: 0.5rem; white-space: nowrap; }
+.play-side button.on { color: var(--text); }

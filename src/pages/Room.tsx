@@ -5,6 +5,9 @@ import { Bracket } from "../components/Bracket";
 import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
 import { Stage, toggleFullscreen } from "../components/Stage";
+import { TrackTable } from "../components/TrackTable";
+import { roomHue, STATUS_LABEL, useRooms } from "../rooms";
+import { useWide } from "../useWide";
 import { checkYouTubePlayable, SongPlayer } from "../players";
 import { Link, navigate } from "../router";
 
@@ -28,6 +31,7 @@ export default function Room({ code }: { code: string }) {
   const [busy, setBusy] = useState(false);
   const version = useRef(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const wideScreen = useWide();
 
   const flash = useCallback((msg: string) => {
     setToast(msg);
@@ -134,9 +138,11 @@ export default function Room({ code }: { code: string }) {
     <main className={`page${wide ? " wide" : " narrow"}${focus ? " focus" : ""}`}>
       {focus ? (
         <header className="focus-bar">
-          <Link href="/" className="back">
-            방 목록
-          </Link>
+          {!wideScreen && (
+            <Link href="/" className="back">
+              방 목록
+            </Link>
+          )}
           <span className="focus-title">{room.title}</span>
           <div className="row">
             <button className="ghost small" onClick={toggleFullscreen}>
@@ -147,6 +153,8 @@ export default function Room({ code }: { code: string }) {
             </button>
           </div>
         </header>
+      ) : wideScreen ? (
+        <RoomBand state={state} stepIndex={stepIndex} />
       ) : (
         <header className="room-head">
           <div className="row between">
@@ -168,10 +176,12 @@ export default function Room({ code }: { code: string }) {
 
       {isHost && (!focus || menuOpen) && <HostBar state={state} act={act} busy={busy} flash={flash} />}
 
-      {room.status === "collecting" &&
-        (me ? <MySongs state={state} act={act} code={code} flash={flash} onAdded={apply} /> : <JoinCard act={act} busy={busy} />)}
-
-      {room.status === "collecting" && <People state={state} />}
+      {room.status === "collecting" && (
+        <div className="collect-cols">
+          {me ? <MySongs state={state} act={act} code={code} flash={flash} onAdded={apply} /> : <JoinCard act={act} busy={busy} />}
+          <People state={state} />
+        </div>
+      )}
 
       {room.status === "revealed" && <SongList state={state} act={act} busy={busy} flash={flash} />}
 
@@ -181,6 +191,49 @@ export default function Room({ code }: { code: string }) {
 
       {toast && <div className="toast">{toast}</div>}
     </main>
+  );
+}
+
+// ---------------------------------------------------------------- PC 화면의 방 머리
+
+/** 스포티파이 플레이리스트 머리처럼: 방마다 다른 색 그라데이션, 표지, 큰 방 이름, 단계 */
+function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number }) {
+  const { room } = state;
+  const rooms = useRooms();
+  const summary = rooms?.find((r) => r.code === room.code);
+  const covers = (state.songs ?? state.me?.entries ?? []).map((s) => s.thumbnail).filter((t): t is string => !!t).slice(0, 4);
+  return (
+    <header className="band" style={{ "--hue": roomHue(room.code) } as React.CSSProperties}>
+      {covers.length >= 4 ? (
+        <div className="band-cover mosaic" aria-hidden>
+          {covers.map((c, i) => (
+            <img key={i} src={c} alt="" />
+          ))}
+        </div>
+      ) : covers.length > 0 ? (
+        <img className="band-cover" src={covers[0]} alt="" />
+      ) : (
+        <img className="band-cover logo-cover" src="/logo.png" alt="" />
+      )}
+      <div className="band-text">
+        <div className="band-eyebrow">{STATUS_LABEL[room.status]}</div>
+        <h1 className="band-title" title={room.title}>
+          {room.title}
+        </h1>
+        <p className="band-meta">
+          {summary?.isHost ? <strong>내 방</strong> : summary?.hostName ? <strong>{summary.hostName} 님의 방</strong> : null}
+          {(summary?.isHost || summary?.hostName) && " · "}
+          {room.participantCount}명 · 곡 {room.entryCount}개 · 한 사람당 {room.perPerson}곡
+        </p>
+        <ol className="steps band-steps" aria-label={`${STEPS.length}단계 중 ${stepIndex + 1}단계`}>
+          {STEPS.map((st, i) => (
+            <li key={st.status} className={i < stepIndex ? "done" : i === stepIndex ? "now" : ""} aria-current={i === stepIndex ? "step" : undefined}>
+              {st.label}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </header>
   );
 }
 
@@ -494,6 +547,32 @@ function SongList({ state, act, busy, flash }: { state: RoomState; act: Act; bus
     if (await act(`/entries/${s.id}`, undefined, "DELETE")) flash(`'${s.title}'을 뺐어요`);
     setConfirm(null);
   }
+  const wide = useWide();
+  const removeButton = (s: Song) =>
+    state.isHost &&
+    (confirm === s.id ? (
+      <div className="row confirm-remove">
+        <button className="ghost small" onClick={() => setConfirm(null)}>
+          취소
+        </button>
+        <button className="danger small" disabled={busy} onClick={() => remove(s)}>
+          정말 빼기
+        </button>
+      </div>
+    ) : (
+      <button className="ghost small" onClick={() => setConfirm(s.id)}>
+        빼기
+      </button>
+    ));
+  if (wide)
+    return (
+      <section className="band-body">
+        <h2 className="section-title">모인 곡 {state.songs?.length ?? 0}개</h2>
+        <TrackTable rows={(state.songs ?? []).map((s) => ({ song: s, action: removeButton(s) }))} />
+        {state.isHost && <p className="hint">겹친 곡이나 장난 링크는 토너먼트를 시작하기 전까지 뺄 수 있어요.</p>}
+        {!state.isHost && <p className="hint">호스트가 토너먼트를 시작하면 이 화면에서 대진을 같이 볼 수 있어요.</p>}
+      </section>
+    );
   return (
     <section className="card">
       <h2>모인 곡 {state.songs?.length ?? 0}개</h2>
@@ -564,6 +643,7 @@ function Watch({ state }: { state: RoomState }) {
 
 function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
   const songs = useSongMap(state);
+  const wide = useWide();
   const b = state.bracket;
   const champion = b?.champion ? songs[b.champion] : null;
   const order = ["우승", "준우승", ...[...(b?.roundLabels ?? [])].reverse().slice(1), "추첨에서 빠짐"];
@@ -622,6 +702,21 @@ function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy:
         </section>
       )}
       <Playlists state={state} act={act} busy={busy} />
+      {wide ? (
+        <>
+          <section className="band-body">
+            <h2 className="section-title">전체 순위</h2>
+            <TrackTable rows={ranked.map((s) => ({ song: s, tag: b?.reached?.[s.id] }))} tagLabel="결과" />
+            {!state.room.showSubmitters && state.isHost && <p className="hint">누가 낸 곡인지 보여 주려면 위 설정에서 켜 주세요.</p>}
+          </section>
+          {b && (
+            <section className="band-body">
+              <h2 className="section-title">대진표</h2>
+              <Bracket data={b} songs={songs} />
+            </section>
+          )}
+        </>
+      ) : (
       <div className="result-grid">
         <section className="card">
           <h3>전체 순위</h3>
@@ -639,6 +734,7 @@ function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy:
           </section>
         )}
       </div>
+      )}
     </>
   );
 }
