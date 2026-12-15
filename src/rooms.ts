@@ -14,8 +14,6 @@ export const STATUS_LABEL: Record<RoomStatus, string> = {
 
 // 지난번에 받은 방 목록을 이 기기에 두고, 화면을 열면 그걸 먼저 그린 뒤 새로 받는다.
 const CACHE_KEY = "mt:rooms";
-// 맛보기(?preview=0,1,3…): 실제 DB를 건드리지 않고 방 개수별 화면을 확인할 때만 쓴다.
-const PREVIEW = new URLSearchParams(location.search).get("preview");
 
 function readCache(): RoomSummary[] | null {
   try {
@@ -26,24 +24,7 @@ function readCache(): RoomSummary[] | null {
   }
 }
 
-function previewRooms(n: number): RoomSummary[] {
-  const names = ["2026년에 가장 많이 들은 곡", "겨울에 듣는 노래", "드라이브 플리", "노동요 월드컵", "새벽 감성", "여름 끝 노래"];
-  const statuses: RoomSummary["status"][] = ["collecting", "revealed", "playing", "finished", "finished", "collecting"];
-  return Array.from({ length: n }, (_, i) => ({
-    code: ["K3PX7Q", "B8ZT2M", "R5WN4C", "H2QV9D", "T7JL3F", "M4XK8P"][i % 6] + (i >= 6 ? i : ""),
-    title: names[i % names.length],
-    status: statuses[i % statuses.length],
-    hostName: i % 2 ? "친구" : "나",
-    participantCount: 3 + i,
-    entryCount: statuses[i % statuses.length] === "collecting" ? i : 8,
-    joined: i % 3 === 0,
-    isHost: i === 0,
-    createdAt: Date.now() - i * 3600_000,
-    cover: null,
-  }));
-}
-
-let rooms: RoomSummary[] | null = PREVIEW !== null ? previewRooms(Number(PREVIEW) || 0) : readCache();
+let rooms: RoomSummary[] | null = readCache();
 const listeners = new Set<(r: RoomSummary[] | null) => void>();
 let timer: number | undefined;
 
@@ -58,7 +39,6 @@ export function takePreloaded<K extends keyof Preloaded>(key: K): Preloaded[K] {
 }
 
 export async function refreshRooms() {
-  if (PREVIEW !== null) return;
   try {
     const pre = takePreloaded("rooms");
     rooms = (pre && (await pre)) || (await api<RoomSummary[]>("/rooms"));
