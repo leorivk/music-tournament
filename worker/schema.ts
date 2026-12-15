@@ -5,7 +5,8 @@ const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS rooms (
     id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, title TEXT NOT NULL, host_token TEXT NOT NULL,
     per_person INTEGER NOT NULL DEFAULT 2, max_size INTEGER NOT NULL DEFAULT 16, clip_seconds INTEGER NOT NULL DEFAULT 30,
-    status TEXT NOT NULL DEFAULT 'collecting', seed INTEGER, bracket_size INTEGER, created_at INTEGER NOT NULL)`,
+    status TEXT NOT NULL DEFAULT 'collecting', seed INTEGER, bracket_size INTEGER, created_at INTEGER NOT NULL,
+    show_submitters INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS participants (
     id TEXT PRIMARY KEY, room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, nickname TEXT NOT NULL,
     token TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (room_id, nickname))`,
@@ -23,13 +24,24 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_matches_room ON matches(room_id)`,
 ];
 
+const ALTERS = ["ALTER TABLE rooms ADD COLUMN show_submitters INTEGER NOT NULL DEFAULT 0"];
+
 let ready: Promise<void> | null = null;
 
 export function ensureSchema(db: D1Database): Promise<void> {
   if (!ready) {
     ready = db
       .batch(STATEMENTS.map((s) => db.prepare(s)))
-      .then(() => undefined)
+      .then(async () => {
+        // 첫 버전으로 만든 DB에는 이 열이 없어서 추가한다(이미 있으면 오류가 나니 무시).
+        for (const alter of ALTERS) {
+          try {
+            await db.prepare(alter).run();
+          } catch {
+            /* 이미 있음 */
+          }
+        }
+      })
       .catch((err) => {
         ready = null;
         throw err;

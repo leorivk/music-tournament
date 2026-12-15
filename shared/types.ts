@@ -1,7 +1,8 @@
 // 화면과 워커가 같이 쓰는 API 응답 타입
 
 export type Platform = "youtube" | "spotify";
-export type RoomStatus = "collecting" | "playing" | "finished";
+/** 곡 모으기 → 곡 공개 → 토너먼트 → 결과 */
+export type RoomStatus = "collecting" | "revealed" | "playing" | "finished";
 
 export interface RoomInfo {
   code: string;
@@ -9,6 +10,7 @@ export interface RoomInfo {
   perPerson: number;
   maxSize: number;
   clipSeconds: number;
+  showSubmitters: boolean;
   status: RoomStatus;
   participantCount: number;
   entryCount: number;
@@ -23,7 +25,7 @@ export interface Song {
   thumbnail: string | null;
   startSeconds: number;
   durationSeconds: number | null;
-  /** 결과 화면에서만 채워진다 */
+  /** 호스트가 '누가 냈는지 공개'를 켰을 때만 채워진다 */
   submitter?: string;
 }
 
@@ -41,12 +43,6 @@ export interface LinkPreview {
   warnings: string[];
 }
 
-export interface HostView {
-  room: RoomInfo;
-  participants: { nickname: string; count: number }[];
-  canReopen: boolean;
-}
-
 export interface MatchView {
   id: number;
   round: number;
@@ -57,19 +53,28 @@ export interface MatchView {
   isBye: boolean;
 }
 
-export interface BracketView {
-  room: RoomInfo;
+export interface BracketData {
   bracketSize: number;
   roundLabels: string[];
-  songs: Record<string, Song>;
   matches: MatchView[];
   /** 지금 진행할 대결 (없으면 끝) */
   currentMatchId: number | null;
   /** 라운드별 진행 상황: 정해진 판 수 / 전체 판 수 (부전승 제외) */
   progress: { label: string; done: number; total: number }[];
   champion: string | null;
+  /** 끝난 뒤: 곡마다 어디까지 갔는지 (우승, 준우승, 8강 …) */
+  reached: Record<string, string> | null;
 }
 
-export interface ResultView extends BracketView {
-  submitters: { nickname: string; songs: { id: string; reached: string }[] }[];
+/** 방 화면 하나가 쓰는 전체 상태. 누구나 같은 주소로 불러오고, 토큰에 따라 me / isHost가 채워진다. */
+export interface RoomState {
+  room: RoomInfo;
+  isHost: boolean;
+  me: { nickname: string; entries: Song[] } | null;
+  participants: { nickname: string; count: number }[];
+  /** 공개된 뒤에만 채워진다 */
+  songs: Song[] | null;
+  bracket: BracketData | null;
+  /** 호스트가 '곡 다시 받기'를 할 수 있는지 */
+  canReopen: boolean;
 }

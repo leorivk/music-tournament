@@ -1,34 +1,35 @@
-import type { BracketView } from "../../shared/types";
+import type { BracketData, Song } from "../../shared/types";
 
-// 라운드별로 대결을 나열하는 대진표
-export function Bracket({ view, highlight }: { view: BracketView; highlight?: number | null }) {
-  const rounds = view.roundLabels.map((label, r) => ({
-    label,
-    matches: view.matches.filter((m) => m.round === r),
-  }));
-  const name = (id: string | null) => (id ? (view.songs[id]?.title ?? "?") : "");
+// 라운드별 대진표
+export function Bracket({ data, songs }: { data: BracketData; songs: Record<string, Song> }) {
+  const name = (id: string | null) => (id ? (songs[id]?.title ?? "?") : "");
   return (
     <div className="bracket">
-      {rounds.map((round, r) => (
+      {data.roundLabels.map((label, r) => (
         <div className="bracket-round" key={r}>
-          <h3>{round.label}</h3>
-          {round.matches.map((m) =>
-            m.isBye ? (
-              <div className="bracket-match bye" key={m.id}>
-                <div className="slot win">{name(m.a)}</div>
-                <div className="slot muted">부전승</div>
+          <h4>{label}</h4>
+          {data.matches
+            .filter((m) => m.round === r)
+            .map((m) => (
+              <div className={`bracket-match${m.id === data.currentMatchId ? " current" : ""}`} key={m.id}>
+                {m.isBye ? (
+                  <>
+                    <div className="slot win">{name(m.a)}</div>
+                    <div className="slot muted">부전승</div>
+                  </>
+                ) : (
+                  (["a", "b"] as const).map((side) => {
+                    const id = m[side];
+                    const cls = m.winner ? (m.winner === id ? " win" : " lose") : "";
+                    return (
+                      <div key={side} className={`slot${cls}`}>
+                        {name(id) || <span className="muted">?</span>}
+                      </div>
+                    );
+                  })
+                )}
               </div>
-            ) : (
-              <div className={`bracket-match${m.id === highlight ? " current" : ""}`} key={m.id}>
-                <div className={`slot${m.winner && m.winner === m.a ? " win" : ""}${m.winner && m.winner !== m.a ? " lose" : ""}`}>
-                  {name(m.a) || <span className="muted">?</span>}
-                </div>
-                <div className={`slot${m.winner && m.winner === m.b ? " win" : ""}${m.winner && m.winner !== m.b ? " lose" : ""}`}>
-                  {name(m.b) || <span className="muted">?</span>}
-                </div>
-              </div>
-            ),
-          )}
+            ))}
         </div>
       ))}
     </div>

@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   per_person INTEGER NOT NULL DEFAULT 2,
   max_size INTEGER NOT NULL DEFAULT 16,
   clip_seconds INTEGER NOT NULL DEFAULT 30,
-  status TEXT NOT NULL DEFAULT 'collecting', -- collecting → playing → finished
+  status TEXT NOT NULL DEFAULT 'collecting', -- collecting → revealed → playing → finished
   seed INTEGER,
   bracket_size INTEGER,
   created_at INTEGER NOT NULL

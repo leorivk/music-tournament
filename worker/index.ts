@@ -1,13 +1,4 @@
-import type {
-  BracketView,
-  HostView,
-  LinkPreview,
-  MatchView,
-  ResultView,
-  RoomInfo,
-  RoomStatus,
-  Song,
-} from "../shared/types";
+import type { BracketData, LinkPreview, MatchView, RoomInfo, RoomState, RoomStatus, Song } from "../shared/types";
 import { generateBracket, roundLabels } from "./bracket";
 import { isSimilarTitle, parseLink } from "./links";
 import { LinkError, resolveSpotifyShortLink, spotifyMeta, youtubeMeta } from "./meta";
@@ -81,6 +72,7 @@ interface RoomRow {
   status: RoomStatus;
   seed: number | null;
   bracket_size: number | null;
+  show_submitters: number;
   created_at: number;
 }
 interface ParticipantRow {
@@ -134,24 +126,6 @@ async function getRoom(env: Env, code: string): Promise<RoomRow> {
   return room;
 }
 
-async function roomInfo(env: Env, room: RoomRow): Promise<RoomInfo> {
-  const counts = await env.DB.prepare(
-    "SELECT (SELECT COUNT(*) FROM participants WHERE room_id = ?1) AS p, (SELECT COUNT(*) FROM entries WHERE room_id = ?1) AS e",
-  )
-    .bind(room.id)
-    .first<{ p: number; e: number }>();
-  return {
-    code: room.code,
-    title: room.title,
-    perPerson: room.per_person,
-    maxSize: room.max_size,
-    clipSeconds: room.clip_seconds,
-    status: room.status,
-    participantCount: counts?.p ?? 0,
-    entryCount: counts?.e ?? 0,
-  };
-}
-
 function requireHost(request: Request, room: RoomRow): void {
   const token = request.headers.get("x-host-token");
   if (!token || token !== room.host_token) throw new HttpError(403, "호스트만 할 수 있어요. 방을 만든 기기에서 열어 주세요.");
@@ -173,49 +147,70 @@ function requireCollecting(room: RoomRow): void {
 
 // ---------------------------------------------------------------- 방
 
+const SIZES = [8, 16, 32];
+const CLIPS = [0, 15, 30, 45, 60];
+
+async function insertParticipant(env: Env, roomId: string, nickname: string): Promise<string> {
+  const token = randomToken();
+  await env.DB.prepare("INSERT INTO participants (id, room_id, nickname, token, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), roomId, nickname, token, now())
+    .run();
+  return token;
+}
+
+function cleanNickname(value: unknown): string {
+  return String(value ?? "").trim().replace(/\s+/g, " ").slice(0, 20);
+}
+
 async function createRoom(env: Env, request: Request): Promise<Response> {
-  const body = await readBody<{ title: string; perPerson: number; maxSize: number; clipSeconds: number }>(request);
+  const body = await readBody<{ title: string; nickname: string; perPerson: number; maxSize: number; clipSeconds: number }>(request);
   const title = String(body.title ?? "").trim().slice(0, 60) || "음악 이상형 월드컵";
+  const nickname = cleanNickname(body.nickname);
   const perPerson = clampInt(body.perPerson, 1, 5, 2);
-  const maxSize = [8, 16, 32].includes(Number(body.maxSize)) ? Number(body.maxSize) : 16;
-  const clipSeconds = [0, 15, 30, 45, 60].includes(Number(body.clipSeconds)) ? Number(body.clipSeconds) : 30;
+  const maxSize = SIZES.includes(Number(body.maxSize)) ? Number(body.maxSize) : 16;
+  const clipSeconds = CLIPS.includes(Number(body.clipSeconds)) ? Number(body.clipSeconds) : 30;
   const hostToken = randomToken();
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode();
+    const id = crypto.randomUUID();
     try {
       await env.DB.prepare(
-        "INSERT INTO rooms (id, code, title, host_token, per_person, max_size, clip_seconds, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'collecting', ?)",
+        "INSERT INTO rooms (id, code, title, host_token, per_person, max_size, clip_seconds, status, show_submitters, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'collecting', 0, ?)",
       )
-        .bind(crypto.randomUUID(), code, title, hostToken, perPerson, maxSize, clipSeconds, now())
+        .bind(id, code, title, hostToken, perPerson, maxSize, clipSeconds, now())
         .run();
-      return json({ code, hostToken }, 201);
     } catch (err) {
-      if (!String(err).includes("UNIQUE")) throw err;
+      if (String(err).includes("UNIQUE")) continue;
+      throw err;
     }
+    // 방을 만든 사람도 바로 참가자로 들어간다
+    const participantToken = nickname ? await insertParticipant(env, id, nickname) : null;
+    return json({ code, hostToken, participantToken }, 201);
   }
   throw new HttpError(500, "방 코드를 만들지 못했어요. 다시 해 주세요.");
 }
 
 async function updateRoom(env: Env, request: Request, room: RoomRow): Promise<Response> {
   requireHost(request, room);
-  const body = await readBody<{ title: string; perPerson: number; clipSeconds: number }>(request);
-  const title = body.title !== undefined ? String(body.title).trim().slice(0, 60) || room.title : room.title;
-  const perPerson = body.perPerson !== undefined ? clampInt(body.perPerson, 1, 5, room.per_person) : room.per_person;
-  const clipSeconds =
-    body.clipSeconds !== undefined && [0, 15, 30, 45, 60].includes(Number(body.clipSeconds))
-      ? Number(body.clipSeconds)
-      : room.clip_seconds;
-  await env.DB.prepare("UPDATE rooms SET title = ?, per_person = ?, clip_seconds = ? WHERE id = ?")
-    .bind(title, perPerson, clipSeconds, room.id)
+  const body = await readBody<{ title: string; perPerson: number; clipSeconds: number; maxSize: number; showSubmitters: boolean }>(request);
+  const next = { ...room };
+  if (body.title !== undefined) next.title = String(body.title).trim().slice(0, 60) || room.title;
+  if (body.perPerson !== undefined) next.per_person = clampInt(body.perPerson, 1, 5, room.per_person);
+  if (body.clipSeconds !== undefined && CLIPS.includes(Number(body.clipSeconds))) next.clip_seconds = Number(body.clipSeconds);
+  if (body.maxSize !== undefined && SIZES.includes(Number(body.maxSize)) && room.status !== "playing" && room.status !== "finished")
+    next.max_size = Number(body.maxSize);
+  if (body.showSubmitters !== undefined) next.show_submitters = body.showSubmitters ? 1 : 0;
+  await env.DB.prepare("UPDATE rooms SET title = ?, per_person = ?, clip_seconds = ?, max_size = ?, show_submitters = ? WHERE id = ?")
+    .bind(next.title, next.per_person, next.clip_seconds, next.max_size, next.show_submitters, room.id)
     .run();
-  return json(await roomInfo(env, { ...room, title, per_person: perPerson, clip_seconds: clipSeconds }));
+  return json(await buildState(env, request, next));
 }
 
 // ---------------------------------------------------------------- 참가자
 
 async function join(env: Env, request: Request, room: RoomRow): Promise<Response> {
   const body = await readBody<{ nickname: string; token: string }>(request);
-  const nickname = String(body.nickname ?? "").trim().replace(/\s+/g, " ").slice(0, 20);
+  const nickname = cleanNickname(body.nickname);
   if (!nickname) throw new HttpError(400, "닉네임을 넣어 주세요.");
   const token = body.token ? String(body.token) : null;
 
@@ -236,19 +231,7 @@ async function join(env: Env, request: Request, room: RoomRow): Promise<Response
       return json({ nickname, token });
     }
   }
-  const newToken = randomToken();
-  await env.DB.prepare("INSERT INTO participants (id, room_id, nickname, token, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), room.id, nickname, newToken, now())
-    .run();
-  return json({ nickname, token: newToken }, 201);
-}
-
-async function me(env: Env, request: Request, room: RoomRow): Promise<Response> {
-  const p = await requireParticipant(env, request, room);
-  const { results } = await env.DB.prepare("SELECT * FROM entries WHERE participant_id = ? ORDER BY created_at")
-    .bind(p.id)
-    .all<EntryRow>();
-  return json({ nickname: p.nickname, entries: results.map((e) => toSong(e)) });
+  return json({ nickname, token: await insertParticipant(env, room.id, nickname) }, 201);
 }
 
 // ---------------------------------------------------------------- 곡 제출
@@ -368,31 +351,113 @@ async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: s
   return json({ ok: true });
 }
 
-// ---------------------------------------------------------------- 호스트
+// ---------------------------------------------------------------- 상태 (방 화면 하나가 이것만 불러온다)
 
-async function hostView(env: Env, request: Request, room: RoomRow): Promise<Response> {
-  requireHost(request, room);
-  const { results } = await env.DB.prepare(
-    "SELECT p.nickname AS nickname, COUNT(e.id) AS count FROM participants p LEFT JOIN entries e ON e.participant_id = p.id WHERE p.room_id = ? GROUP BY p.id ORDER BY p.created_at",
-  )
-    .bind(room.id)
-    .all<{ nickname: string; count: number }>();
-  const decided = await env.DB.prepare("SELECT COUNT(*) AS c FROM matches WHERE room_id = ? AND is_bye = 0 AND winner IS NOT NULL")
-    .bind(room.id)
-    .first<{ c: number }>();
-  const view: HostView = {
-    room: await roomInfo(env, room),
-    participants: results,
-    canReopen: room.status === "playing" && (decided?.c ?? 0) === 0,
+async function buildState(env: Env, request: Request, room: RoomRow): Promise<RoomState> {
+  const isHost = request.headers.get("x-host-token") === room.host_token;
+  const partToken = request.headers.get("x-participant-token");
+  const [peopleRes, entriesRes, matchesRes] = await env.DB.batch([
+    env.DB.prepare("SELECT id, nickname, token FROM participants WHERE room_id = ? ORDER BY created_at").bind(room.id),
+    env.DB.prepare("SELECT * FROM entries WHERE room_id = ? ORDER BY created_at").bind(room.id),
+    env.DB.prepare("SELECT * FROM matches WHERE room_id = ? ORDER BY round, idx").bind(room.id),
+  ]);
+  const people = peopleRes.results as unknown as { id: string; nickname: string; token: string }[];
+  const entries = entriesRes.results as unknown as EntryRow[];
+  const matchRows = matchesRes.results as unknown as MatchRow[];
+  const names = new Map(people.map((p) => [p.id, p.nickname]));
+  const me = partToken ? people.find((p) => p.token === partToken) : undefined;
+
+  const counts = new Map<string, number>();
+  for (const e of entries) counts.set(e.participant_id, (counts.get(e.participant_id) ?? 0) + 1);
+
+  const info: RoomInfo = {
+    code: room.code,
+    title: room.title,
+    perPerson: room.per_person,
+    maxSize: room.max_size,
+    clipSeconds: room.clip_seconds,
+    showSubmitters: room.show_submitters === 1,
+    status: room.status,
+    participantCount: people.length,
+    entryCount: entries.length,
   };
-  return json(view);
+
+  const revealed = room.status !== "collecting";
+  const withNames = revealed && room.show_submitters === 1;
+  const songs = revealed ? entries.map((e) => toSong(e, withNames ? (names.get(e.participant_id) ?? "") : undefined)) : null;
+
+  let bracket: BracketData | null = null;
+  if ((room.status === "playing" || room.status === "finished") && room.bracket_size && matchRows.length) {
+    const hasByes = matchRows.some((m) => m.is_bye === 1);
+    const labels = roundLabels(room.bracket_size, hasByes);
+    const matches: MatchView[] = matchRows.map((m) => ({
+      id: m.id,
+      round: m.round,
+      idx: m.idx,
+      a: m.entry_a,
+      b: m.entry_b,
+      winner: m.winner,
+      isBye: m.is_bye === 1,
+    }));
+    const current = matchRows.find((m) => !m.winner && m.entry_a && m.entry_b) ?? null;
+    const progress = labels.map((label, r) => {
+      const inRound = matchRows.filter((m) => m.round === r && m.is_bye === 0);
+      return { label, done: inRound.filter((m) => m.winner).length, total: inRound.length };
+    });
+    const champion = matchRows[matchRows.length - 1]?.winner ?? null;
+    let reached: Record<string, string> | null = null;
+    if (room.status === "finished") {
+      reached = {};
+      const lastRound = labels.length - 1;
+      for (const e of entries) {
+        if (e.id === champion) {
+          reached[e.id] = "우승";
+          continue;
+        }
+        let best = -1;
+        for (const m of matchRows) {
+          if (!m.is_bye && (m.entry_a === e.id || m.entry_b === e.id)) best = Math.max(best, m.round);
+        }
+        reached[e.id] = best === -1 ? "추첨에서 빠짐" : best === lastRound ? "준우승" : labels[best];
+      }
+    }
+    bracket = { bracketSize: room.bracket_size, roundLabels: labels, matches, currentMatchId: current?.id ?? null, progress, champion, reached };
+  }
+
+  const decided = matchRows.some((m) => !m.is_bye && m.winner);
+  return {
+    room: info,
+    isHost,
+    me: me
+      ? { nickname: me.nickname, entries: entries.filter((e) => e.participant_id === me.id).map((e) => toSong(e)) }
+      : null,
+    participants: people.map((p) => ({ nickname: p.nickname, count: counts.get(p.id) ?? 0 })),
+    songs,
+    bracket,
+    canReopen: isHost && (room.status === "revealed" || (room.status === "playing" && !decided)),
+  };
 }
 
-async function closeRoom(env: Env, request: Request, room: RoomRow): Promise<Response> {
+async function state(env: Env, request: Request, room: RoomRow): Promise<Response> {
+  return json(await buildState(env, request, room));
+}
+
+// ---------------------------------------------------------------- 호스트: 공개, 시작, 다시 받기
+
+async function reveal(env: Env, request: Request, room: RoomRow): Promise<Response> {
   requireHost(request, room);
-  requireCollecting(room);
+  if (room.status !== "collecting") throw new HttpError(409, "이미 공개했어요.");
+  const c = await env.DB.prepare("SELECT COUNT(*) AS c FROM entries WHERE room_id = ?").bind(room.id).first<{ c: number }>();
+  if ((c?.c ?? 0) < 2) throw new HttpError(400, "곡이 2곡 이상 모여야 공개할 수 있어요.");
+  await env.DB.prepare("UPDATE rooms SET status = 'revealed' WHERE id = ? AND status = 'collecting'").bind(room.id).run();
+  return json(await buildState(env, request, { ...room, status: "revealed" }));
+}
+
+async function start(env: Env, request: Request, room: RoomRow): Promise<Response> {
+  requireHost(request, room);
+  if (room.status !== "collecting" && room.status !== "revealed") throw new HttpError(409, "이미 토너먼트를 시작했어요.");
   const body = await readBody<{ size: number }>(request);
-  const limit = [8, 16, 32].includes(Number(body.size)) ? Number(body.size) : room.max_size;
+  const limit = SIZES.includes(Number(body.size)) ? Number(body.size) : room.max_size;
   const { results: entries } = await env.DB.prepare("SELECT id, participant_id FROM entries WHERE room_id = ?")
     .bind(room.id)
     .all<{ id: string; participant_id: string }>();
@@ -427,93 +492,43 @@ async function closeRoom(env: Env, request: Request, room: RoomRow): Promise<Res
   grid.forEach((row, r) =>
     row.forEach((m, i) =>
       stmts.push(
-        env.DB.prepare(
-          "INSERT INTO matches (room_id, round, idx, entry_a, entry_b, winner, is_bye) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ).bind(room.id, r, i, m.a, m.b, m.winner, m.bye ? 1 : 0),
+        env.DB.prepare("INSERT INTO matches (room_id, round, idx, entry_a, entry_b, winner, is_bye) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+          room.id,
+          r,
+          i,
+          m.a,
+          m.b,
+          m.winner,
+          m.bye ? 1 : 0,
+        ),
       ),
     ),
   );
   stmts.push(
-    env.DB.prepare("UPDATE rooms SET status = 'playing', seed = ?, bracket_size = ?, max_size = ? WHERE id = ? AND status = 'collecting'").bind(
-      seed,
-      bracket.size,
-      limit,
-      room.id,
-    ),
+    env.DB.prepare("UPDATE rooms SET status = 'playing', seed = ?, bracket_size = ?, max_size = ? WHERE id = ?").bind(seed, bracket.size, limit, room.id),
   );
   await env.DB.batch(stmts);
-  return json({ ok: true, size: bracket.size, dropped: bracket.dropped.length });
+  return json(await buildState(env, request, { ...room, status: "playing", seed, bracket_size: bracket.size, max_size: limit }));
 }
 
-async function reopenRoom(env: Env, request: Request, room: RoomRow): Promise<Response> {
+async function reopen(env: Env, request: Request, room: RoomRow): Promise<Response> {
   requireHost(request, room);
-  if (room.status !== "playing") throw new HttpError(409, "진행 중인 방만 다시 열 수 있어요.");
-  const decided = await env.DB.prepare("SELECT COUNT(*) AS c FROM matches WHERE room_id = ? AND is_bye = 0 AND winner IS NOT NULL")
-    .bind(room.id)
-    .first<{ c: number }>();
-  if ((decided?.c ?? 0) > 0) throw new HttpError(409, "이미 대결을 시작해서 다시 열 수 없어요.");
+  if (room.status === "playing") {
+    const decided = await env.DB.prepare("SELECT COUNT(*) AS c FROM matches WHERE room_id = ? AND is_bye = 0 AND winner IS NOT NULL")
+      .bind(room.id)
+      .first<{ c: number }>();
+    if ((decided?.c ?? 0) > 0) throw new HttpError(409, "이미 대결을 시작해서 다시 받을 수 없어요.");
+  } else if (room.status !== "revealed") {
+    throw new HttpError(409, "지금은 곡을 다시 받을 수 없어요.");
+  }
   await env.DB.batch([
     env.DB.prepare("DELETE FROM matches WHERE room_id = ?").bind(room.id),
     env.DB.prepare("UPDATE rooms SET status = 'collecting', seed = NULL, bracket_size = NULL WHERE id = ?").bind(room.id),
   ]);
-  return json({ ok: true });
+  return json(await buildState(env, request, { ...room, status: "collecting", seed: null, bracket_size: null }));
 }
 
-async function loadBracket(env: Env, room: RoomRow, withSubmitters: boolean): Promise<BracketView & { entriesRaw: EntryRow[]; matchRows: MatchRow[]; names: Map<string, string> }> {
-  if (room.status === "collecting" || !room.bracket_size) throw new HttpError(409, "아직 대진표가 없어요. 제출을 마감해 주세요.");
-  const [entriesRes, matchesRes, peopleRes] = await env.DB.batch([
-    env.DB.prepare("SELECT * FROM entries WHERE room_id = ?").bind(room.id),
-    env.DB.prepare("SELECT * FROM matches WHERE room_id = ? ORDER BY round, idx").bind(room.id),
-    env.DB.prepare("SELECT id, nickname FROM participants WHERE room_id = ?").bind(room.id),
-  ]);
-  const entries = entriesRes.results as unknown as EntryRow[];
-  const matchRows = matchesRes.results as unknown as MatchRow[];
-  const names = new Map((peopleRes.results as unknown as { id: string; nickname: string }[]).map((p) => [p.id, p.nickname]));
-
-  const songs: Record<string, Song> = {};
-  for (const e of entries) songs[e.id] = toSong(e, withSubmitters ? (names.get(e.participant_id) ?? "") : undefined);
-
-  const hasByes = matchRows.some((m) => m.is_bye === 1);
-  const labels = roundLabels(room.bracket_size, hasByes);
-  const matches: MatchView[] = matchRows.map((m) => ({
-    id: m.id,
-    round: m.round,
-    idx: m.idx,
-    a: m.entry_a,
-    b: m.entry_b,
-    winner: m.winner,
-    isBye: m.is_bye === 1,
-  }));
-  const current = matchRows.find((m) => !m.winner && m.entry_a && m.entry_b) ?? null;
-  const progress = labels.map((label, r) => {
-    const inRound = matchRows.filter((m) => m.round === r && m.is_bye === 0);
-    return { label, done: inRound.filter((m) => m.winner).length, total: inRound.length };
-  });
-  const finalMatch = matchRows[matchRows.length - 1];
-  return {
-    room: await roomInfo(env, room),
-    bracketSize: room.bracket_size,
-    roundLabels: labels,
-    songs,
-    matches,
-    currentMatchId: current?.id ?? null,
-    progress,
-    champion: finalMatch?.winner ?? null,
-    entriesRaw: entries,
-    matchRows,
-    names,
-  };
-}
-
-function publicBracket<T extends { entriesRaw?: unknown; matchRows?: unknown; names?: unknown }>(b: T) {
-  const { entriesRaw: _e, matchRows: _m, names: _n, ...rest } = b;
-  return rest;
-}
-
-async function bracketView(env: Env, request: Request, room: RoomRow): Promise<Response> {
-  requireHost(request, room);
-  return json(publicBracket(await loadBracket(env, room, false)));
-}
+// ---------------------------------------------------------------- 호스트: 승자 선택, 되돌리기
 
 async function decide(env: Env, request: Request, room: RoomRow, matchId: number): Promise<Response> {
   requireHost(request, room);
@@ -522,7 +537,7 @@ async function decide(env: Env, request: Request, room: RoomRow, matchId: number
   if (body.side !== "a" && body.side !== "b") throw new HttpError(400, "왼쪽(a)이나 오른쪽(b)을 골라 주세요.");
   const m = await env.DB.prepare("SELECT * FROM matches WHERE id = ? AND room_id = ?").bind(matchId, room.id).first<MatchRow>();
   if (!m) throw new HttpError(404, "대결을 찾지 못했어요.");
-  if (m.winner) throw new HttpError(409, "이미 정해진 대결이에요. 화면을 새로고침해 주세요.");
+  if (m.winner) throw new HttpError(409, "이미 정해진 대결이에요.");
   if (!m.entry_a || !m.entry_b) throw new HttpError(409, "아직 두 곡이 다 정해지지 않은 대결이에요.");
   const winner = body.side === "a" ? m.entry_a : m.entry_b;
 
@@ -532,10 +547,11 @@ async function decide(env: Env, request: Request, room: RoomRow, matchId: number
     env.DB.prepare("UPDATE matches SET winner = ?, decided_seq = ?, decided_at = ? WHERE id = ? AND winner IS NULL").bind(winner, seq, now(), m.id),
   ];
   const lastRound = Math.log2(room.bracket_size ?? 2) - 1;
-  if (m.round < lastRound) {
+  const isFinal = m.round >= lastRound;
+  if (!isFinal) {
     const col = m.idx % 2 === 0 ? "entry_a" : "entry_b";
+    // 같은 순간에 두 번 눌려 첫 UPDATE가 무시된 경우엔 다음 칸도 건드리지 않는다.
     stmts.push(
-      // 같은 순간에 두 번 눌려 첫 UPDATE가 무시된 경우엔 다음 칸도 건드리지 않는다.
       env.DB.prepare(
         `UPDATE matches SET ${col} = ? WHERE room_id = ? AND round = ? AND idx = ? AND EXISTS (SELECT 1 FROM matches WHERE id = ? AND decided_seq = ?)`,
       ).bind(winner, room.id, m.round + 1, Math.floor(m.idx / 2), m.id, seq),
@@ -550,13 +566,13 @@ async function decide(env: Env, request: Request, room: RoomRow, matchId: number
     );
   }
   const [first] = await env.DB.batch(stmts);
-  if (!first.meta.changes) throw new HttpError(409, "이미 정해진 대결이에요. 화면을 새로고침해 주세요.");
-  return json(publicBracket(await loadBracket(env, { ...room, status: m.round < lastRound ? "playing" : "finished" }, false)));
+  if (!first.meta.changes) throw new HttpError(409, "이미 정해진 대결이에요.");
+  return json(await buildState(env, request, { ...room, status: isFinal ? "finished" : "playing" }));
 }
 
 async function undo(env: Env, request: Request, room: RoomRow): Promise<Response> {
   requireHost(request, room);
-  if (room.status === "collecting") throw new HttpError(409, "되돌릴 대결이 없어요.");
+  if (room.status !== "playing" && room.status !== "finished") throw new HttpError(409, "되돌릴 대결이 없어요.");
   const m = await env.DB.prepare(
     "SELECT * FROM matches WHERE room_id = ? AND is_bye = 0 AND winner IS NOT NULL ORDER BY decided_seq DESC LIMIT 1",
   )
@@ -577,34 +593,7 @@ async function undo(env: Env, request: Request, room: RoomRow): Promise<Response
   }
   stmts.push(env.DB.prepare("UPDATE rooms SET status = 'playing' WHERE id = ?").bind(room.id));
   await env.DB.batch(stmts);
-  return json(publicBracket(await loadBracket(env, { ...room, status: "playing" }, false)));
-}
-
-// ---------------------------------------------------------------- 결과 (끝난 뒤 누구나)
-
-async function result(env: Env, room: RoomRow): Promise<Response> {
-  if (room.status !== "finished") throw new HttpError(409, "아직 월드컵이 끝나지 않았어요.");
-  const b = await loadBracket(env, room, true);
-  const lastRound = b.roundLabels.length - 1;
-  const reached = (entryId: string): string => {
-    if (b.champion === entryId) return "우승";
-    let best = -1;
-    for (const m of b.matchRows) {
-      if (m.is_bye) continue;
-      if (m.entry_a === entryId || m.entry_b === entryId) best = Math.max(best, m.round);
-    }
-    if (best === -1) return "추첨에서 빠짐";
-    if (best === lastRound) return "준우승";
-    return b.roundLabels[best];
-  };
-  const byPerson = new Map<string, { nickname: string; songs: { id: string; reached: string }[] }>();
-  for (const e of b.entriesRaw) {
-    const nickname = b.names.get(e.participant_id) ?? "";
-    if (!byPerson.has(e.participant_id)) byPerson.set(e.participant_id, { nickname, songs: [] });
-    byPerson.get(e.participant_id)!.songs.push({ id: e.id, reached: reached(e.id) });
-  }
-  const view: ResultView = { ...publicBracket(b), submitters: [...byPerson.values()] };
-  return json(view);
+  return json(await buildState(env, request, { ...room, status: "playing" }));
 }
 
 // ---------------------------------------------------------------- 라우팅
@@ -622,21 +611,18 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   const room = await getRoom(env, code);
   const action = parts[2];
 
-  if (!action && method === "GET") return json(await roomInfo(env, room));
+  if ((!action || action === "state") && method === "GET") return state(env, request, room);
   if (!action && method === "PATCH") return updateRoom(env, request, room);
   if (action === "join" && method === "POST") return join(env, request, room);
-  if (action === "me" && method === "GET") return me(env, request, room);
   if (action === "preview" && method === "POST") return preview(env, request, room);
   if (action === "entries" && parts.length === 3 && method === "POST") return addEntry(env, request, room);
   if (action === "entries" && parts[3] && method === "PATCH") return updateEntry(env, request, room, parts[3]);
   if (action === "entries" && parts[3] && method === "DELETE") return deleteEntry(env, request, room, parts[3]);
-  if (action === "host" && method === "GET") return hostView(env, request, room);
-  if (action === "close" && method === "POST") return closeRoom(env, request, room);
-  if (action === "reopen" && method === "POST") return reopenRoom(env, request, room);
-  if (action === "bracket" && method === "GET") return bracketView(env, request, room);
+  if (action === "reveal" && method === "POST") return reveal(env, request, room);
+  if ((action === "start" || action === "close") && method === "POST") return start(env, request, room);
+  if (action === "reopen" && method === "POST") return reopen(env, request, room);
   if (action === "matches" && parts[3] && method === "POST") return decide(env, request, room, Number(parts[3]));
   if (action === "undo" && method === "POST") return undo(env, request, room);
-  if (action === "result" && method === "GET") return result(env, room);
   throw new HttpError(404, "없는 주소예요.");
 }
 

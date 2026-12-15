@@ -28,6 +28,8 @@ interface Options {
   host?: string;
   /** 참가자 토큰을 붙일 방 코드 */
   part?: string;
+  /** 이 방의 호스트·참가자 토큰을 있는 대로 다 붙인다 */
+  room?: string;
 }
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
@@ -35,6 +37,12 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   if (opts.body !== undefined) headers["content-type"] = "application/json";
   if (opts.host) headers["x-host-token"] = tokens.host(opts.host) ?? "";
   if (opts.part) headers["x-participant-token"] = tokens.part(opts.part) ?? "";
+  if (opts.room) {
+    const h = tokens.host(opts.room);
+    const p = tokens.part(opts.room);
+    if (h) headers["x-host-token"] = h;
+    if (p) headers["x-participant-token"] = p;
+  }
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {

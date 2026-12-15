@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { RoomState, Song } from "../../shared/types";
+import type { Act } from "../pages/Room";
+import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
+import { Bracket } from "./Bracket";
+import { PlatformBadge } from "./SongCard";
+
+// 호스트 진행 화면: 두 곡을 틀고, 다 같이 정한 곡을 누른다.
+
+type Side = "a" | "b";
+
+export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
+  const b = state.bracket!;
+  const songs = useMemo(() => Object.fromEntries((state.songs ?? []).map((s) => [s.id, s])), [state.songs]);
+  const match = b.matches.find((m) => m.id === b.currentMatchId) ?? null;
+  const pair: Record<Side, Song | null> = { a: match?.a ? songs[match.a] : null, b: match?.b ? songs[match.b] : null };
+  const round = match ? b.progress[match.round] : null;
+
+  const [active, setActive] = useState<Side>("a");
+  const [playing, setPlaying] = useState<Record<Side, boolean>>({ a: false, b: false });
+  const [playerError, setPlayerError] = useState<Record<Side, string>>({ a: "", b: "" });
+  const [showBracket, setShowBracket] = useState(false);
+  const a = useRef<PlayerHandle>(null);
+  const bRef = useRef<PlayerHandle>(null);
+  const refs = useMemo(() => ({ a, b: bRef }), []);
+
+  useEffect(() => {
+    setPlaying({ a: false, b: false });
+    setPlayerError({ a: "", b: "" });
+    setActive("a");
+  }, [match?.id]);
+
+  const playSide = useCallback(
+    (side: Side, fromStart: boolean) => {
+      refs[side === "a" ? "b" : "a"].current?.pause();
+      if (fromStart) refs[side].current?.playFromStart();
+      else refs[side].current?.toggle();
+      setActive(side);
+    },
+    [refs],
+  );
+
+  const pick = useCallback(
+    async (side: Side) => {
+      if (!match || busy) return;
+      refs.a.current?.pause();
+      refs.b.current?.pause();
+      const title = pair[side]?.title;
+      if (await act(`/matches/${match.id}`, { side })) flash(`'${title}' 진출!`);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [match?.id, busy, act, flash, refs, pair.a?.id, pair.b?.id],
+  );
+
+  const undo = useCallback(async () => {
+    if (await act("/undo")) flash("직전 선택을 되돌렸어요");
+  }, [act, flash]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === " ") {
+        e.preventDefault();
+        playSide(active, false);
+      } else if (k === "1") playSide("a", true);
+      else if (k === "2") playSide("b", true);
+      else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        pick("a");
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        pick("b");
+      } else if (k === "z") undo();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, playSide, pick, undo]);
+
+  return (
+    <section className="stage">
+      <div className="row between">
+        <div className="round-label">{round ? `${round.label} · ${round.done + 1}/${round.total}` : ""}</div>
+        <div className="row">
+          <button className="ghost" onClick={undo} disabled={busy}>
+            ↶ 되돌리기
+          </button>
+          <button className="ghost" onClick={() => setShowBracket((v) => !v)}>
+            대진표
+          </button>
+        </div>
+      </div>
+
+      {pair.a && pair.b && match ? (
+        <div className="versus">
+          {(["a", "b"] as Side[]).map((side) => {
+            const song = pair[side]!;
+            return (
+              <div key={side} className={`contender${active === side ? " active" : ""}${playing[side] ? " playing" : ""}`}>
+                <div className="contender-head">
+                  <div className="contender-title" title={song.title}>
+                    {song.title}
+                  </div>
+                  <div className="song-sub">
+                    <PlatformBadge platform={song.platform} />
+                    {song.artist && <span>{song.artist}</span>}
+                  </div>
+                </div>
+                <div className={`player-frame ${song.platform}`}>
+                  <SongPlayer
+                    key={song.id}
+                    ref={refs[side]}
+                    song={song}
+                    clipSeconds={state.room.clipSeconds}
+                    height={song.platform === "spotify" ? 352 : undefined}
+                    onInfo={(info: PlayerInfo) => {
+                      setPlaying((p) => ({ ...p, [side]: info.playing }));
+                      if (info.playing) {
+                        setActive(side);
+                        refs[side === "a" ? "b" : "a"].current?.pause();
+                      }
+                      if (info.error) setPlayerError((e) => ({ ...e, [side]: info.error! }));
+                    }}
+                  />
+                </div>
+                {playerError[side] && <p className="error small">{playerError[side]} 그냥 다른 쪽을 고르거나 넘어가 주세요.</p>}
+                <div className="row">
+                  <button className="grow" onClick={() => playSide(side, false)}>
+                    {playing[side] ? "⏸ 멈춤" : "▶ 듣기"}
+                  </button>
+                  <button className="primary grow" disabled={busy} onClick={() => pick(side)}>
+                    이 곡!
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          <div className="vs">VS</div>
+        </div>
+      ) : (
+        <p className="muted center">다음 대결을 준비하고 있어요.</p>
+      )}
+
+      {showBracket && (
+        <div className="card">
+          <Bracket data={b} songs={songs} />
+        </div>
+      )}
+
+      <p className="keys">
+        <kbd>1</kbd> <kbd>2</kbd> 듣기 · <kbd>Space</kbd> 멈춤 · <kbd>←</kbd> <kbd>→</kbd> 고르기 · <kbd>Z</kbd> 되돌리기
+      </p>
+    </section>
+  );
+}
