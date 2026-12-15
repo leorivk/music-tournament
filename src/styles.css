@@ -255,7 +255,7 @@ kbd {
 .champion h2 { font-size: clamp(2rem, 4.5vw, 3.25rem); line-height: 1.15; margin-top: 0.4rem; letter-spacing: -0.02em; }
 .champion-artist { color: var(--muted); font-size: 1.125rem; margin-top: 0.4rem; }
 .champion-actions { margin-top: 1.25rem; }
-.champion .keys { margin-top: 0.75rem; }
+.champion .keys { margin-top: 0.75rem; text-align: left; }
 .champion-player { border-radius: 8px; overflow: hidden; box-shadow: var(--shadow-heavy); }
 .champion-player.youtube { aspect-ratio: 16 / 9; }
 .result-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 0.75rem; align-items: start; }
