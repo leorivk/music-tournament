@@ -16,6 +16,8 @@ import {
   toView,
   type JobRow,
   type PlaylistEnv,
+  playlistTitle,
+  winnerDescription,
 } from "./playlists";
 import { ensureSchema } from "./schema";
 
@@ -140,6 +142,7 @@ interface MatchRow {
   winner: string | null;
   is_bye: number;
   decided_seq: number | null;
+  decided_at: number | null;
 }
 
 function toSong(e: EntryRow, submitter?: string): Song {
@@ -630,10 +633,6 @@ async function state(env: Env, request: Request, room: RoomRow, ctx: ExecutionCo
 
 // ---------------------------------------------------------------- 호스트: 플레이리스트 만들기
 
-function kstDate(): string {
-  return new Date(now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
 async function makePlaylists(env: Env, request: Request, room: RoomRow, ctx: ExecutionContext): Promise<Response> {
   await requireHost(env, request, room);
   if (room.status !== "finished") throw new HttpError(409, "토너먼트가 끝난 뒤에 만들 수 있어요.");
@@ -654,8 +653,15 @@ async function makePlaylists(env: Env, request: Request, room: RoomRow, ctx: Exe
   if (!ranked.length) throw new HttpError(409, "결과가 없어서 만들 수 없어요.");
   const key = ranked.map((e) => e.id).join(",");
   const items = JSON.stringify(makeItems(ranked));
-  const name = cutChars(`곡드컵 · ${room.title}`.replace(/[<>]/g, ""), 100);
-  const description = `곡드컵 결과를 1위부터 순서대로 담았어요. (${kstDate()})`;
+  const matches = matchesRes.results as unknown as MatchRow[];
+  const finishedAt = Math.max(0, ...matches.map((m) => m.decided_at ?? 0)) || now();
+  const submitter = await env.DB.prepare(
+    "SELECT p.nickname, u.real_name FROM participants p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?",
+  )
+    .bind(ranked[0].participant_id)
+    .first<{ nickname: string; real_name: string | null }>();
+  const name = cutChars(playlistTitle(room.title, finishedAt), 100);
+  const description = winnerDescription(ranked[0], { realName: submitter?.real_name ?? null, nickname: submitter?.nickname ?? "익명" });
   // 같은 결과로 이미 만들었거나 만드는 중이면 그대로 둔다(두 번 눌러도 하나만).
   // 실패했던 것은 이어서 다시 한다. 결과가 바뀌었으면 예전 플레이리스트를 새 순서로 바꾼다.
   const same = "result_key = excluded.result_key";

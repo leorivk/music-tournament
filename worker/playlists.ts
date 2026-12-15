@@ -726,3 +726,39 @@ export function toView(row: JobRow & { lease_until?: number }, currentKey: strin
     isPublic: row.public === 1,
   };
 }
+
+// ---------------------------------------------------------------- 플레이리스트 이름과 설명
+
+/**
+ * 설명에 넣을 우승곡 제출자 이름. 본명 대신 닉네임으로 바꾸려면 "nickname"으로만 고치면 된다.
+ * (플레이리스트는 기본이 비공개·일부 공개라 본명을 쓴다.)
+ */
+export const WINNER_SUBMITTER_NAME: "realName" | "nickname" = "realName";
+
+function plain(value: string): string {
+  return value.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/** "방 이름 [2026년 11월]" — 끝난 날(한국 시간) 기준 */
+export function playlistTitle(roomTitle: string, finishedAt: number): string {
+  const d = new Date(finishedAt + 9 * 3600 * 1000);
+  return `${plain(roomTitle)} [${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월]`;
+}
+
+/** "Winner : 가수 - 곡 (이름님)" */
+export function winnerDescription(
+  winner: { platform: "youtube" | "spotify"; title: string; artist: string | null },
+  submitter: { realName: string | null; nickname: string },
+): string {
+  let song: string;
+  if (winner.platform === "spotify") {
+    song = winner.artist ? `${winner.artist} - ${winner.title}` : winner.title;
+  } else {
+    // 유튜브 제목은 보통 "가수 - 곡" 이라 그대로 쓰고, 아니면 채널 이름을 앞에 붙인다
+    const t = cleanVideoTitle(winner.title) || winner.title;
+    const artist = channelName(winner.artist);
+    song = / - /.test(t) || !artist || squash(t).includes(squash(artist)) ? t : `${artist} - ${t}`;
+  }
+  const name = (WINNER_SUBMITTER_NAME === "realName" ? submitter.realName : null) || submitter.nickname;
+  return Array.from(plain(`Winner : ${song} (${name}님)`)).slice(0, 300).join("");
+}

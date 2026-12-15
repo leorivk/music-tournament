@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cleanVideoTitle,
+  playlistTitle,
+  winnerDescription,
   makeItems,
   pickSpotifyTrack,
   pickYoutubeVideo,
@@ -226,5 +228,26 @@ describe("유튜브 재생목록 만들기", () => {
     stubFetch(() => new Response(JSON.stringify({ error: { errors: [{ reason: "quotaExceeded" }] } }), { status: 403 }));
     const items = makeItems([SONGS[0]]);
     await expect(processJob(ctxWith(30), job("youtube", items), items)).rejects.toThrow(/사용량/);
+  });
+});
+
+describe("플레이리스트 이름과 설명", () => {
+  it("끝난 달을 한국 시간으로 붙인다", () => {
+    // 2026-11-30 15:30 UTC = 12월 1일 00:30 KST
+    expect(playlistTitle("음모론 이상형월드컵", Date.UTC(2026, 10, 30, 15, 30))).toBe("음모론 이상형월드컵 [2026년 12월]");
+    expect(playlistTitle("음모론 이상형월드컵", Date.UTC(2026, 10, 15))).toBe("음모론 이상형월드컵 [2026년 11월]");
+  });
+  it("스포티파이 곡은 가수 - 곡, 본명을 쓴다", () => {
+    expect(
+      winnerDescription({ platform: "spotify", title: "Never Never", artist: "SBTRKT" }, { realName: "김연진", nickname: "yj" }),
+    ).toBe("Winner : SBTRKT - Never Never (김연진님)");
+  });
+  it("유튜브 제목의 군더더기를 빼고, 가수가 없으면 채널 이름을 붙인다", () => {
+    expect(
+      winnerDescription({ platform: "youtube", title: "SBTRKT - Never Never (Official Video)", artist: "SBTRKT" }, { realName: "김연진", nickname: "yj" }),
+    ).toBe("Winner : SBTRKT - Never Never (김연진님)");
+    expect(
+      winnerDescription({ platform: "youtube", title: "Never Never", artist: "SBTRKT - Topic" }, { realName: null, nickname: "yj" }),
+    ).toBe("Winner : SBTRKT - Never Never (yj님)");
   });
 });
