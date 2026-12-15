@@ -283,3 +283,24 @@ details.card summary { cursor: pointer; font-weight: 700; }
   .champion-body.with-player, .result-grid { grid-template-columns: minmax(0, 1fr); }
   .focus-title { display: none; }
 }
+
+/* 관리자 */
+.page.admin { max-width: 960px; }
+button.danger { background: transparent; color: var(--danger); box-shadow: 0 0 0 1px var(--danger) inset; }
+button.danger:hover:not(:disabled) { background: rgba(243, 114, 127, 0.12); }
+.admin-filter { width: 100%; max-width: 320px; }
+.admin-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; }
+.admin-room { background: var(--surface-2); border-radius: 6px; padding: 0.75rem 0.9rem; }
+.admin-room.is-hidden { opacity: 0.7; }
+.admin-room-head { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.admin-room-head .grow { min-width: 220px; }
+.admin-actions button { background: var(--card); }
+.admin-actions button.danger { background: transparent; }
+.admin-note { margin-top: 0.75rem; padding: 0.75rem; border-radius: 6px; background: var(--card); display: flex; flex-direction: column; gap: 0.6rem; }
+.danger-zone { box-shadow: 0 0 0 1px var(--danger) inset; }
+.admin-detail { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid #2a2a2a; }
+.admin-detail h4 { margin-top: 0.75rem; }
+.admin-items { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.admin-items li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0 0.25rem 0.5rem; border-radius: 4px; }
+.admin-items li:hover { background: var(--card); }
+.admin-items .grow { overflow: hidden; text-overflow: ellipsis; }

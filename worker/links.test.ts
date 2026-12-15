@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSimilarTitle, MSG, parseLink, parseTime } from "./links";
+import { fmtLength, isSimilarTitle, MSG, parseLink, parseTime } from "./links";
 import { parseIsoDuration } from "./meta";
 
 describe("parseLink - youtube", () => {
@@ -76,5 +76,13 @@ describe("유튜브 뮤직 앨범·재생목록·아티스트", () => {
     expect(parseLink("https://music.youtube.com/browse/VLPLabcdef")).toEqual({ kind: "error", message: MSG.playlist });
     expect(parseLink("https://music.youtube.com/channel/UCabcdef")).toEqual({ kind: "error", message: MSG.artist });
     expect(parseLink("https://www.youtube.com/@someone")).toEqual({ kind: "error", message: MSG.artist });
+  });
+});
+
+describe("fmtLength", () => {
+  it("한 시간이 넘으면 시간으로 보여 준다", () => {
+    expect(fmtLength(20 * 60)).toBe("20분");
+    expect(fmtLength(90 * 60)).toBe("1시간 30분");
+    expect(fmtLength(2 * 3600)).toBe("2시간");
   });
 });

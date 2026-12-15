@@ -100,3 +100,26 @@ export interface RoomSummary {
   isHost: boolean;
   createdAt: number;
 }
+
+/** 관리자 화면의 방 한 줄 */
+export interface AdminRoom {
+  code: string;
+  title: string;
+  status: RoomStatus;
+  createdAt: number;
+  hidden: boolean;
+  hostNickname: string | null;
+  hostRealName: string | null;
+  participantCount: number;
+  entryCount: number;
+}
+
+/** 관리자 화면에서 펼친 방 하나: 참가자와 곡 */
+export interface AdminRoomDetail {
+  code: string;
+  status: RoomStatus;
+  /** 토너먼트 시작 전이라 곡·참가자를 뺄 수 있는지 */
+  canEdit: boolean;
+  participants: { id: string; nickname: string; realName: string | null; entryCount: number }[];
+  entries: { id: string; title: string; artist: string | null; platform: "youtube" | "spotify"; submitter: string }[];
+}

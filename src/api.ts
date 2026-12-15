@@ -65,6 +65,8 @@ interface Options {
   part?: string;
   /** 이 방의 호스트·참가자 토큰을 있는 대로 다 붙인다 */
   room?: string;
+  /** 관리자 비밀번호 */
+  admin?: string;
 }
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
@@ -74,6 +76,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   if (opts.body !== undefined) headers["content-type"] = "application/json";
   if (opts.host) headers["x-host-token"] = tokens.host(opts.host) ?? "";
   if (opts.part) headers["x-participant-token"] = tokens.part(opts.part) ?? "";
+  if (opts.admin !== undefined) headers["x-admin-password"] = opts.admin;
   if (opts.room) {
     const h = tokens.host(opts.room);
     const p = tokens.part(opts.room);

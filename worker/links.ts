@@ -124,3 +124,11 @@ export function isSimilarTitle(a: string, b: string): boolean {
   if (x.length < 2 || y.length < 2) return false;
   return x === y || (Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x)));
 }
+
+/** 90분 → "1시간 30분" */
+export function fmtLength(seconds: number): string {
+  const m = Math.round(seconds / 60);
+  if (m < 60) return `${m}분`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h}시간 ${m % 60}분` : `${h}시간`;
+}

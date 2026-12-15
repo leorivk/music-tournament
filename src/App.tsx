@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { tokens, useProfile } from "./api";
 import { Link, navigate, usePath } from "./router";
+import Admin from "./pages/Admin";
 import Lobby from "./pages/Lobby";
 import Room from "./pages/Room";
 import Welcome from "./pages/Welcome";
@@ -22,6 +23,8 @@ export default function App() {
   }, [host?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (host) return null;
+  // 관리자 화면은 내 정보 없이 비밀번호로만 들어간다
+  if (path === "/admin" || path === "/admin/") return <Admin />;
   if (!profile) return <Welcome />;
   if (room) return <Room code={room[1].toUpperCase()} />;
   if (path === "/" || path === "") return <Lobby />;

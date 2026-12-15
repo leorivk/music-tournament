@@ -31,11 +31,13 @@ export function parseIsoDuration(value: string): number | null {
 }
 
 const PLAY_REGION = "KR";
+/** 이보다 긴 영상은 곡이 아니라 방송·모음 영상으로 보고 받지 않는다 */
+export const MAX_VIDEO_SECONDS = 6 * 3600;
 
 export async function youtubeMeta(id: string, apiKey?: string): Promise<SongMeta> {
   if (apiKey) {
     const url = new URL("https://www.googleapis.com/youtube/v3/videos");
-    url.searchParams.set("part", "snippet,contentDetails,status");
+    url.searchParams.set("part", "snippet,contentDetails,status,liveStreamingDetails");
     url.searchParams.set("id", id);
     url.searchParams.set("key", apiKey);
     const res = await safeFetch(url.toString());
@@ -45,6 +47,7 @@ export async function youtubeMeta(id: string, apiKey?: string): Promise<SongMeta
           snippet: { title: string; channelTitle: string; liveBroadcastContent?: string; thumbnails?: Record<string, { url: string }> };
           contentDetails: { duration: string; regionRestriction?: { allowed?: string[]; blocked?: string[] } };
           status: { embeddable: boolean; privacyStatus: string; uploadStatus?: string };
+          liveStreamingDetails?: { actualStartTime?: string; actualEndTime?: string; scheduledStartTime?: string };
         }[];
       };
       const item = data.items?.[0];
@@ -56,9 +59,16 @@ export async function youtubeMeta(id: string, apiKey?: string): Promise<SongMeta
         throw new LinkError("이 영상은 다른 사이트에서 재생할 수 없게 막혀 있어요. 공식 오디오나 다른 업로드 링크를 넣어 주세요.");
       }
       // 라이브 방송은 길이가 없고 계속 이어져서 받지 않는다
+      // 24시간 방송처럼 liveBroadcastContent가 비어 있어도, 방송 정보가 있는데 끝난 시각이 없으면 아직 방송 중이거나 예정인 것
       const live = item.snippet.liveBroadcastContent;
-      if (live === "live" || live === "upcoming") {
-        throw new LinkError("라이브 방송은 받지 않아요. 곡 하나가 담긴 영상 링크를 넣어 주세요.");
+      const ls = item.liveStreamingDetails;
+      const duration = parseIsoDuration(item.contentDetails.duration);
+      if (live === "live" || live === "upcoming" || (ls && !ls.actualEndTime) || (duration !== null && duration > MAX_VIDEO_SECONDS)) {
+        throw new LinkError(
+          duration !== null && duration > MAX_VIDEO_SECONDS && !ls
+            ? "6시간이 넘는 영상은 받지 않아요. 곡 하나가 담긴 영상 링크를 넣어 주세요."
+            : "라이브 방송은 받지 않아요. 곡 하나가 담긴 영상 링크를 넣어 주세요.",
+        );
       }
       // 모임이 한국에서 열리니 한국에서 막힌 영상은 미리 거른다.
       const rr = item.contentDetails.regionRestriction;

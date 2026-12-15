@@ -1,6 +1,6 @@
-import type { BracketData, LinkPreview, MatchView, Profile, RoomInfo, RoomState, RoomStatus, RoomSummary, Song } from "../shared/types";
+import type { AdminRoom, AdminRoomDetail, BracketData, LinkPreview, MatchView, Profile, RoomInfo, RoomState, RoomStatus, RoomSummary, Song } from "../shared/types";
 import { generateBracket, roundLabels } from "./bracket";
-import { isSimilarTitle, parseLink } from "./links";
+import { fmtLength, isSimilarTitle, parseLink } from "./links";
 import { LinkError, resolveSpotifyShortLink, spotifyMeta, youtubeMeta } from "./meta";
 import { ensureSchema } from "./schema";
 
@@ -9,6 +9,8 @@ export interface Env {
   ASSETS: Fetcher;
   /** 선택: YouTube Data API v3 키 (wrangler secret) */
   YOUTUBE_API_KEY?: string;
+  /** 관리자 화면 비밀번호 (Cloudflare 대시보드의 Secret). 없으면 관리자 기능은 모두 막힌다. */
+  ADMIN_PASSWORD?: string;
 }
 
 // ---------------------------------------------------------------- 공통
@@ -250,7 +252,7 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
        (SELECT COUNT(*) FROM participants WHERE room_id = r.id) AS people,
        (SELECT COUNT(*) FROM entries WHERE room_id = r.id) AS songs,
        EXISTS (SELECT 1 FROM participants WHERE room_id = r.id AND user_id = ?1) AS joined
-     FROM rooms r WHERE r.created_at > ?2
+     FROM rooms r WHERE r.created_at > ?2 AND r.hidden = 0
      ORDER BY CASE WHEN r.status = 'finished' THEN 1 ELSE 0 END, r.created_at DESC LIMIT 50`,
   )
     .bind(user?.id ?? "", since)
@@ -379,7 +381,7 @@ async function buildPreview(env: Env, room: RoomRow, p: ParticipantRow, input: s
 
   const needsConfirm =
     platform === "youtube" && meta.durationSeconds && meta.durationSeconds > LONG_VIDEO_SECONDS
-      ? `${Math.round(meta.durationSeconds / 60)}분짜리 영상이에요. 이 영상이 맞나요?`
+      ? `${fmtLength(meta.durationSeconds)}짜리 영상이에요. 이 영상이 맞나요?`
       : null;
 
   return {
@@ -693,7 +695,10 @@ async function decide(env: Env, request: Request, room: RoomRow, matchId: number
     );
   }
   const [first] = await env.DB.batch(stmts);
-  if (!first.meta.changes) throw new HttpError(409, "이미 정해진 대결이에요.");
+  if (!first.meta.changes) {
+    const after = await env.DB.prepare("SELECT winner FROM matches WHERE id = ?").bind(m.id).first<{ winner: string | null }>();
+    throw new HttpError(409, after?.winner ? "이미 정해진 대결이에요." : "그사이 진행이 바뀌었어요. 화면을 다시 확인해 주세요.");
+  }
   return json(await buildState(env, request, { ...room, status: isFinal ? "finished" : "playing" }));
 }
 
@@ -732,12 +737,160 @@ async function undo(env: Env, request: Request, room: RoomRow): Promise<Response
   return json(await buildState(env, request, { ...room, status: "playing" }));
 }
 
+// ---------------------------------------------------------------- 관리자
+// 비밀번호 하나(ADMIN_PASSWORD Secret)로 막는다. 모든 관리자 요청마다 서버에서 확인한다.
+
+const ADMIN_MAX_FAILS = 10;
+const ADMIN_LOCK_MS = 10 * 60 * 1000;
+
+async function sha256(text: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+/** 길이와 내용이 드러나지 않게 해시끼리 끝까지 비교한다 */
+async function samePassword(given: string, expected: string): Promise<boolean> {
+  const [a, b] = await Promise.all([sha256(given), sha256(expected)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+async function requireAdmin(env: Env, request: Request): Promise<void> {
+  const expected = env.ADMIN_PASSWORD;
+  if (!expected) throw new HttpError(503, "관리자 비밀번호가 아직 설정되지 않았어요. Cloudflare에서 ADMIN_PASSWORD를 넣어 주세요.");
+  const ip = request.headers.get("cf-connecting-ip") ?? "local";
+  const t = now();
+  const rec = await env.DB.prepare("SELECT count, first_at FROM admin_failures WHERE ip = ?").bind(ip).first<{ count: number; first_at: number }>();
+  const fresh = rec && t - rec.first_at < ADMIN_LOCK_MS;
+  if (fresh && rec.count >= ADMIN_MAX_FAILS) throw new HttpError(429, "비밀번호를 여러 번 틀려서 10분 동안 잠겼어요.");
+  const given = request.headers.get("x-admin-password") ?? "";
+  if (!given || !(await samePassword(given, expected))) {
+    await env.DB.prepare(
+      "INSERT INTO admin_failures (ip, count, first_at) VALUES (?1, 1, ?2) ON CONFLICT(ip) DO UPDATE SET count = CASE WHEN ?2 - first_at < ?3 THEN count + 1 ELSE 1 END, first_at = CASE WHEN ?2 - first_at < ?3 THEN first_at ELSE ?2 END",
+    )
+      .bind(ip, t, ADMIN_LOCK_MS)
+      .run();
+    throw new HttpError(401, "관리자 비밀번호가 맞지 않아요.");
+  }
+  if (rec) await env.DB.prepare("DELETE FROM admin_failures WHERE ip = ?").bind(ip).run();
+}
+
+async function adminListRooms(env: Env): Promise<Response> {
+  const { results } = await env.DB.prepare(
+    `SELECT r.code, r.title, r.status, r.created_at, r.hidden,
+       u.nickname AS host_nickname, u.real_name AS host_real_name,
+       (SELECT COUNT(*) FROM participants WHERE room_id = r.id) AS people,
+       (SELECT COUNT(*) FROM entries WHERE room_id = r.id) AS songs
+     FROM rooms r LEFT JOIN users u ON u.id = r.host_user_id
+     ORDER BY r.created_at DESC LIMIT 500`,
+  ).all<{ code: string; title: string; status: RoomStatus; created_at: number; hidden: number; host_nickname: string | null; host_real_name: string | null; people: number; songs: number }>();
+  const rooms: AdminRoom[] = results.map((r) => ({
+    code: r.code,
+    title: r.title,
+    status: r.status,
+    createdAt: r.created_at,
+    hidden: !!r.hidden,
+    hostNickname: r.host_nickname,
+    hostRealName: r.host_real_name,
+    participantCount: r.people,
+    entryCount: r.songs,
+  }));
+  return json(rooms);
+}
+
+async function adminRoomDetail(env: Env, room: RoomRow): Promise<Response> {
+  const [people, songs] = await Promise.all([
+    env.DB.prepare(
+      `SELECT p.id, p.nickname, u.real_name, (SELECT COUNT(*) FROM entries WHERE participant_id = p.id) AS songs
+       FROM participants p LEFT JOIN users u ON u.id = p.user_id WHERE p.room_id = ? ORDER BY p.created_at`,
+    )
+      .bind(room.id)
+      .all<{ id: string; nickname: string; real_name: string | null; songs: number }>(),
+    env.DB.prepare(
+      `SELECT e.id, e.title, e.artist, e.platform, p.nickname FROM entries e JOIN participants p ON p.id = e.participant_id
+       WHERE e.room_id = ? ORDER BY e.created_at`,
+    )
+      .bind(room.id)
+      .all<{ id: string; title: string; artist: string | null; platform: "youtube" | "spotify"; nickname: string }>(),
+  ]);
+  const detail: AdminRoomDetail = {
+    code: room.code,
+    status: room.status,
+    canEdit: room.status === "collecting" || room.status === "revealed",
+    participants: people.results.map((p) => ({ id: p.id, nickname: p.nickname, realName: p.real_name, entryCount: p.songs })),
+    entries: songs.results.map((e) => ({ id: e.id, title: e.title, artist: e.artist, platform: e.platform, submitter: e.nickname })),
+  };
+  return json(detail);
+}
+
+function requireEditable(room: RoomRow): void {
+  if (room.status !== "collecting" && room.status !== "revealed") {
+    throw new HttpError(409, "토너먼트가 시작된 방은 대진표가 깨져서 곡이나 참가자를 뺄 수 없어요.");
+  }
+}
+
+async function handleAdmin(request: Request, env: Env, parts: string[], method: string): Promise<Response> {
+  await requireAdmin(env, request);
+  if (parts[0] === "check" && method === "POST") return json({ ok: true });
+  if (parts[0] !== "rooms") throw new HttpError(404, "없는 주소예요.");
+  if (parts.length === 1 && method === "GET") return adminListRooms(env);
+  const room = await getRoom(env, parts[1] ?? "");
+  const action = parts[2];
+
+  if (!action && method === "GET") return adminRoomDetail(env, room);
+  if (!action && method === "PATCH") {
+    const body = await readBody<{ hidden: boolean }>(request);
+    if (typeof body.hidden !== "boolean") throw new HttpError(400, "숨길지 말지를 알려 주세요.");
+    await env.DB.prepare("UPDATE rooms SET hidden = ? WHERE id = ?").bind(body.hidden ? 1 : 0, room.id).run();
+    return json({ ok: true });
+  }
+  if (!action && method === "DELETE") {
+    // 실수로 다른 방을 지우지 않게 방 코드를 한 번 더 받는다
+    const body = await readBody<{ confirmCode: string }>(request);
+    if (String(body.confirmCode ?? "").toUpperCase() !== room.code) throw new HttpError(400, "지울 방의 코드를 정확히 넣어 주세요.");
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM matches WHERE room_id = ?").bind(room.id),
+      env.DB.prepare("DELETE FROM entries WHERE room_id = ?").bind(room.id),
+      env.DB.prepare("DELETE FROM participants WHERE room_id = ?").bind(room.id),
+      env.DB.prepare("DELETE FROM rooms WHERE id = ?").bind(room.id),
+    ]);
+    return json({ ok: true });
+  }
+  if (action === "host-link" && method === "POST") {
+    // 새 호스트 토큰을 만들면 예전 호스트 링크는 더 이상 통하지 않는다
+    const hostToken = randomToken();
+    await env.DB.prepare("UPDATE rooms SET host_token = ? WHERE id = ?").bind(hostToken, room.id).run();
+    return json({ code: room.code, hostToken });
+  }
+  if (action === "entries" && parts[3] && method === "DELETE") {
+    requireEditable(room);
+    const res = await env.DB.prepare("DELETE FROM entries WHERE id = ? AND room_id = ? AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status IN ('collecting','revealed'))")
+      .bind(parts[3], room.id, room.id)
+      .run();
+    if (!res.meta.changes) throw new HttpError(404, "곡을 찾지 못했어요. 이미 빠졌을 수 있어요.");
+    return adminRoomDetail(env, room);
+  }
+  if (action === "participants" && parts[3] && method === "DELETE") {
+    requireEditable(room);
+    const guard = "EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status IN ('collecting','revealed'))";
+    const [, res] = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM entries WHERE participant_id = ? AND room_id = ? AND ${guard}`).bind(parts[3], room.id, room.id),
+      env.DB.prepare(`DELETE FROM participants WHERE id = ? AND room_id = ? AND ${guard}`).bind(parts[3], room.id, room.id),
+    ]);
+    if (!res.meta.changes) throw new HttpError(404, "참가자를 찾지 못했어요. 이미 빠졌을 수 있어요.");
+    return adminRoomDetail(env, room);
+  }
+  throw new HttpError(404, "없는 주소예요.");
+}
+
 // ---------------------------------------------------------------- 라우팅
 
 async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
   await ensureSchema(env.DB);
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
   const method = request.method;
+
+  if (parts[0] === "admin") return handleAdmin(request, env, parts.slice(1), method);
 
   if (parts[0] === "users") {
     if (parts.length === 1 && method === "POST") return createUser(env, request);

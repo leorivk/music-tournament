@@ -33,6 +33,10 @@ const ALTERS = [
   "ALTER TABLE participants ADD COLUMN user_id TEXT",
   "CREATE INDEX IF NOT EXISTS idx_participants_user ON participants(room_id, user_id)",
   "CREATE INDEX IF NOT EXISTS idx_rooms_created ON rooms(created_at)",
+  // 관리자 화면에서 방 목록에서만 숨긴 방
+  "ALTER TABLE rooms ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",
+  // 관리자 비밀번호를 연달아 틀린 기록(잠깐 잠그기용)
+  "CREATE TABLE IF NOT EXISTS admin_failures (ip TEXT PRIMARY KEY, count INTEGER NOT NULL, first_at INTEGER NOT NULL)",
 ];
 
 let ready: Promise<void> | null = null;
