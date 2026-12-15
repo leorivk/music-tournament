@@ -863,11 +863,13 @@ function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: 
         </div>
       )}
       <div className="winner-main">
-        {champion.thumbnail ? (
-          <img className="band-cover champion-art" src={fillThumb(champion.thumbnail)} alt="" />
-        ) : (
-          <img className="band-cover logo-cover" src="/logo.png" alt="" />
-        )}
+        {/* 표지 자리에 우승곡 재생 창: 같은 그림이 두 번 나오지 않게 */}
+        <div
+          className={`champion-player winner-player ${champion.platform}`}
+          style={champion.thumbnail ? ({ "--art": `url("${fillThumb(champion.thumbnail)}")` } as React.CSSProperties) : undefined}
+        >
+          <SongPlayer song={champion} clipSeconds={0} height={champion.platform === "spotify" ? 232 : undefined} />
+        </div>
         <div className="band-text">
           <div className="winner-eyebrow">
             <span className="winner-room" title={room.title}>
@@ -899,14 +901,6 @@ function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: 
             {room.participantCount}명 · 곡 {room.entryCount}개 · 한 사람당 {room.perPerson}곡
           </p>
         </div>
-        {state.isHost && (
-          <div
-            className={`champion-player ${champion.platform}`}
-            style={champion.thumbnail ? ({ "--art": `url("${fillThumb(champion.thumbnail)}")` } as React.CSSProperties) : undefined}
-          >
-            <SongPlayer song={champion} clipSeconds={0} height={champion.platform === "spotify" ? 152 : undefined} />
-          </div>
-        )}
       </div>
     </header>
   );
