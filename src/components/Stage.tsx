@@ -84,7 +84,7 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
         <div className="round-label">{round ? `${round.label} · ${round.done + 1}/${round.total}` : ""}</div>
         <div className="row">
           <button className="ghost" onClick={undo} disabled={busy}>
-            ↶ 되돌리기
+            되돌리기
           </button>
           <button className="ghost" onClick={() => setShowBracket((v) => !v)}>
             대진표
@@ -127,7 +127,7 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
                 {playerError[side] && <p className="error small">{playerError[side]} 그냥 다른 쪽을 고르거나 넘어가 주세요.</p>}
                 <div className="row">
                   <button className="grow" onClick={() => playSide(side, false)}>
-                    {playing[side] ? "⏸ 멈춤" : "▶ 듣기"}
+                    {playing[side] ? "멈춤" : "듣기"}
                   </button>
                   <button className="primary grow" disabled={busy} onClick={() => pick(side)}>
                     이 곡!

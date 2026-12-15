@@ -101,7 +101,7 @@ export default function Room({ code }: { code: string }) {
       <header className="room-head">
         <div className="row between">
           <Link href="/" className="brand">
-            ← 방 목록
+            방 목록
           </Link>
           <ProfileBar />
         </div>
@@ -109,7 +109,7 @@ export default function Room({ code }: { code: string }) {
         <ol className="steps">
           {STEPS.map((s, i) => (
             <li key={s.status} className={i < stepIndex ? "done" : i === stepIndex ? "now" : ""}>
-              <span className="dot">{i < stepIndex ? "✓" : i + 1}</span>
+              <span className="dot">{i + 1}</span>
               {s.label}
             </li>
           ))}
@@ -178,7 +178,7 @@ function HostBar({ state, act, busy, flash }: { state: RoomState; act: Act; busy
           )}
           {main}
           <button className="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-            설정 {open ? "▴" : "▾"}
+            {open ? "설정 닫기" : "설정"}
           </button>
         </div>
       </div>
@@ -467,7 +467,6 @@ function Result({ state }: { state: RoomState }) {
     <>
       {champion && (
         <section className="card champion">
-          <div className="trophy">🏆</div>
           <div className="eyebrow">우승</div>
           <h2>{champion.title}</h2>
           {champion.artist && <p className="muted">{champion.artist}</p>}
