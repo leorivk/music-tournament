@@ -605,7 +605,7 @@ a.room-item:hover { background: #2a2a2a; }
 .room-code strong { color: var(--text); letter-spacing: 0.08em; font-size: 1rem; }
 .invite-hint { margin-top: 0.75rem; color: var(--text); font-size: 0.875rem; }
 .invite-button { margin-top: 0.75rem; }
-.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 0.75rem 1.25rem; align-items: end; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 220px)); gap: 0.75rem 1.25rem; align-items: end; }
 .settings-grid label { display: flex; flex-direction: column; gap: 0.35rem; }
 .settings-grid select { width: 100%; }
 
@@ -719,4 +719,6 @@ button.nudge:not(:disabled) { animation: nudge 1.6s ease-in-out 2; }
   .champion-body.with-player, .champion-body:not(.with-player) { grid-template-columns: minmax(0, 1fr); }
   .champion-art { width: 120px; height: 120px; }
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .host-actions { justify-content: flex-start; }
+  .host-actions .room-code { flex-basis: 100%; margin: 0 0 0.25rem; }
 }
