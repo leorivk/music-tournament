@@ -59,7 +59,12 @@ interface AccountRow {
 
 export async function availability(env: PlaylistEnv): Promise<Record<PlaylistProvider, PlaylistAvailability>> {
   const { results } = await env.DB.prepare("SELECT provider FROM oauth_accounts").all<{ provider: string }>();
-  const connected = new Set(results.map((r) => r.provider));
+  return availabilityFrom(env, results.map((r) => r.provider));
+}
+
+/** 이미 읽어 온 연결 목록으로 계산한다(방 상태를 한 번에 읽을 때) */
+export function availabilityFrom(env: PlaylistEnv, providers: string[]): Record<PlaylistProvider, PlaylistAvailability> {
+  const connected = new Set(providers);
   const out = {} as Record<PlaylistProvider, PlaylistAvailability>;
   for (const p of PROVIDERS) out[p] = !clientOf(env, p) ? "notConfigured" : connected.has(p) ? "ready" : "notConnected";
   return out;

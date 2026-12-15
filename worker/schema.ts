@@ -47,25 +47,39 @@ const ALTERS = [
     url TEXT, error TEXT, lease_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (room_id, provider))`,
 ];
 
+// 표를 고칠 때마다 올린다. DB에 적힌 번호가 같으면 위 문장들을 다시 돌리지 않는다
+// (워커가 새로 뜰 때마다 DB를 스무 번 가까이 오가던 것을 한 번으로 줄인다).
+export const SCHEMA_VERSION = 1;
+
 let ready: Promise<void> | null = null;
+
+async function migrate(db: D1Database): Promise<void> {
+  try {
+    const row = await db.prepare("SELECT v FROM schema_version WHERE id = 1").first<{ v: number }>();
+    if (row && row.v >= SCHEMA_VERSION) return;
+  } catch {
+    /* 아직 번호 표가 없음 */
+  }
+  await db.batch(STATEMENTS.map((s) => db.prepare(s)));
+  for (const alter of ALTERS) {
+    try {
+      await db.prepare(alter).run();
+    } catch {
+      /* 이미 있음 */
+    }
+  }
+  await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS schema_version (id INTEGER PRIMARY KEY, v INTEGER NOT NULL)"),
+    db.prepare("INSERT INTO schema_version (id, v) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET v = excluded.v").bind(SCHEMA_VERSION),
+  ]);
+}
 
 export function ensureSchema(db: D1Database): Promise<void> {
   if (!ready) {
-    ready = db
-      .batch(STATEMENTS.map((s) => db.prepare(s)))
-      .then(async () => {
-                for (const alter of ALTERS) {
-          try {
-            await db.prepare(alter).run();
-          } catch {
-            /* 이미 있음 */
-          }
-        }
-      })
-      .catch((err) => {
-        ready = null;
-        throw err;
-      });
+    ready = migrate(db).catch((err) => {
+      ready = null;
+      throw err;
+    });
   }
   return ready;
 }

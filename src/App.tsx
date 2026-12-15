@@ -1,11 +1,13 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { tokens, useProfile } from "./api";
 import { Link, navigate, usePath } from "./router";
 import { Shell } from "./components/Shell";
-import Admin from "./pages/Admin";
 import Lobby from "./pages/Lobby";
 import Room from "./pages/Room";
 import Welcome from "./pages/Welcome";
+
+// 관리자 화면은 거의 아무도 안 들어가니 따로 떼어 내서 필요할 때만 받는다
+const Admin = lazy(() => import("./pages/Admin"));
 
 // 처음엔 본명·닉네임을 한 번 받고, 그다음 방 목록 → 방.
 export default function App() {
@@ -25,7 +27,11 @@ export default function App() {
 
   if (host) return null;
   // 관리자 화면은 내 정보 없이 비밀번호로만 들어간다
-  if (path === "/admin" || path === "/admin/") return <Admin />;
+  if (path === "/admin" || path === "/admin/") return (
+      <Suspense fallback={<main className="page narrow-skel muted">관리자 화면을 여는 중…</main>}>
+        <Admin />
+      </Suspense>
+    );
   if (!profile) return <Welcome />;
   if (room) {
     const code = room[1].toUpperCase();

@@ -52,7 +52,7 @@ function Sidebar() {
           음모론
         </Link>
         <form className="side-create" onSubmit={create}>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="새 방 이름" maxLength={60} aria-label="새 방 이름" />
+          <input id="side-new-room" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="새 방 이름" maxLength={60} aria-label="새 방 이름" />
           <button className="primary" disabled={busy}>
             새 방 만들기
           </button>
@@ -62,7 +62,14 @@ function Sidebar() {
       <div className="side-panel side-rooms">
         <div className="side-head">방 목록</div>
         {rooms === null ? (
-          <p className="muted small">불러오는 중…</p>
+          <div className="side-list" aria-busy="true" aria-label="방 목록을 불러오는 중">
+            {[70, 55, 80, 45].map((w, i) => (
+              <div key={i} className="side-room">
+                <div className="skel skel-line" style={{ width: `${w}%` }} />
+                <div className="skel skel-line short" />
+              </div>
+            ))}
+          </div>
         ) : rooms.length === 0 ? (
           <p className="muted small">아직 방이 없어요.</p>
         ) : (

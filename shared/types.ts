@@ -138,6 +138,8 @@ export interface RoomSummary {
   joined: boolean;
   isHost: boolean;
   createdAt: number;
+  /** 곡이 공개된 방의 첫 곡 썸네일(모으는 중엔 비밀이라 없음) */
+  cover: string | null;
 }
 
 /** 관리자 화면의 방 한 줄 */

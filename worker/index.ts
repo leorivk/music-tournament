@@ -4,6 +4,7 @@ import { fmtLength, isSimilarTitle, parseLink } from "./links";
 import { LinkError, resolveSpotifyShortLink, spotifyMeta, youtubeMeta } from "./meta";
 import {
   availability,
+  availabilityFrom,
   disconnect,
   finishConnect,
   isProvider,
@@ -262,19 +263,24 @@ const CLIPS = [0, 15, 30, 45, 60];
 const LIST_DAYS = 14;
 
 async function listRooms(env: Env, request: Request): Promise<Response> {
-  const user = await getUser(env, request);
   const since = now() - LIST_DAYS * 24 * 3600 * 1000;
+  // 내 정보도 같은 질의 안에서 찾아 DB를 한 번만 오간다.
+  // 표지(첫 곡 썸네일)는 곡이 공개된 뒤에만 보낸다. 모으는 중엔 누가 뭘 냈는지 비밀이라서.
   const { results } = await env.DB.prepare(
-    `SELECT r.code, r.title, r.status, r.created_at, r.host_user_id,
+    `WITH me AS (SELECT id FROM users WHERE token = ?1)
+     SELECT r.code, r.title, r.status, r.created_at,
        (SELECT nickname FROM users WHERE id = r.host_user_id) AS host_name,
        (SELECT COUNT(*) FROM participants WHERE room_id = r.id) AS people,
        (SELECT COUNT(*) FROM entries WHERE room_id = r.id) AS songs,
-       EXISTS (SELECT 1 FROM participants WHERE room_id = r.id AND user_id = ?1) AS joined
+       EXISTS (SELECT 1 FROM participants WHERE room_id = r.id AND user_id = (SELECT id FROM me)) AS joined,
+       (r.host_user_id IS NOT NULL AND r.host_user_id = (SELECT id FROM me)) AS is_host,
+       CASE WHEN r.status != 'collecting' THEN
+         (SELECT thumbnail FROM entries WHERE room_id = r.id AND thumbnail IS NOT NULL ORDER BY created_at LIMIT 1) END AS cover
      FROM rooms r WHERE r.created_at > ?2 AND r.hidden = 0
      ORDER BY CASE WHEN r.status = 'finished' THEN 1 ELSE 0 END, r.created_at DESC LIMIT 50`,
   )
-    .bind(user?.id ?? "", since)
-    .all<{ code: string; title: string; status: RoomStatus; created_at: number; host_user_id: string | null; host_name: string | null; people: number; songs: number; joined: number }>();
+    .bind(request.headers.get("x-user-token") ?? "", since)
+    .all<{ code: string; title: string; status: RoomStatus; created_at: number; host_name: string | null; people: number; songs: number; joined: number; is_host: number; cover: string | null }>();
   const rooms: RoomSummary[] = results.map((r) => ({
     code: r.code,
     title: r.title,
@@ -283,8 +289,9 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
     participantCount: r.people,
     entryCount: r.songs,
     joined: !!r.joined,
-    isHost: !!user && r.host_user_id === user.id,
+    isHost: !!r.is_host,
     createdAt: r.created_at,
+    cover: r.cover,
   }));
   return json(rooms);
 }
@@ -506,20 +513,42 @@ async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: s
 
 // ---------------------------------------------------------------- 상태 (방 화면 하나가 이것만 불러온다)
 
-async function buildState(env: Env, request: Request, room: RoomRow): Promise<RoomState> {
-  const user = await getUser(env, request);
+type PersonRow = { id: string; nickname: string; token: string; user_id: string | null; real_name: string | null };
+
+/** 방 화면에 필요한 것을 DB 한 번 왕복(batch)으로 다 읽는다. room이 없으면 코드로 방도 같이 읽는다. */
+async function loadStateRows(env: Env, request: Request, key: { id: string } | { code: string }) {
+  const R = "id" in key ? "?1" : "(SELECT id FROM rooms WHERE code = ?1)";
+  const k = "id" in key ? key.id : key.code.toUpperCase();
+  const stmts = [
+    env.DB.prepare("SELECT * FROM users WHERE token = ?").bind(request.headers.get("x-user-token") ?? ""),
+    env.DB.prepare(
+      `SELECT p.id, p.nickname, p.token, p.user_id, u.real_name FROM participants p LEFT JOIN users u ON u.id = p.user_id WHERE p.room_id = ${R} ORDER BY p.created_at`,
+    ).bind(k),
+    env.DB.prepare(`SELECT * FROM entries WHERE room_id = ${R} ORDER BY created_at`).bind(k),
+    env.DB.prepare(`SELECT * FROM matches WHERE room_id = ${R} ORDER BY round, idx`).bind(k),
+    env.DB.prepare(`SELECT * FROM room_playlists WHERE room_id = ${R} ORDER BY provider DESC`).bind(k),
+    env.DB.prepare("SELECT provider FROM oauth_accounts"),
+  ];
+  if ("code" in key) stmts.push(env.DB.prepare("SELECT * FROM rooms WHERE code = ?").bind(k));
+  const res = await env.DB.batch(stmts);
+  return {
+    user: ((res[0].results[0] as unknown as UserRow | undefined) ?? null) as UserRow | null,
+    people: res[1].results as unknown as PersonRow[],
+    entries: res[2].results as unknown as EntryRow[],
+    matchRows: res[3].results as unknown as MatchRow[],
+    playlistRows: res[4].results as unknown as JobRow[],
+    providers: (res[5].results as unknown as { provider: string }[]).map((r) => r.provider),
+    room: "code" in key ? ((res[6].results[0] as unknown as RoomRow | undefined) ?? null) : null,
+  };
+}
+
+type StateRows = Awaited<ReturnType<typeof loadStateRows>>;
+
+async function buildState(env: Env, request: Request, room: RoomRow, preloaded?: StateRows): Promise<RoomState> {
+  const rows = preloaded ?? (await loadStateRows(env, request, { id: room.id }));
+  const { user, people, entries, matchRows } = rows;
   const isHost = isHostOf(request, room, user);
   const partToken = request.headers.get("x-participant-token");
-  const [peopleRes, entriesRes, matchesRes] = await env.DB.batch([
-    env.DB.prepare(
-      "SELECT p.id, p.nickname, p.token, p.user_id, u.real_name FROM participants p LEFT JOIN users u ON u.id = p.user_id WHERE p.room_id = ? ORDER BY p.created_at",
-    ).bind(room.id),
-    env.DB.prepare("SELECT * FROM entries WHERE room_id = ? ORDER BY created_at").bind(room.id),
-    env.DB.prepare("SELECT * FROM matches WHERE room_id = ? ORDER BY round, idx").bind(room.id),
-  ]);
-  const people = peopleRes.results as unknown as { id: string; nickname: string; token: string; user_id: string | null; real_name: string | null }[];
-  const entries = entriesRes.results as unknown as EntryRow[];
-  const matchRows = matchesRes.results as unknown as MatchRow[];
   const names = new Map(people.map((p) => [p.id, p.nickname]));
   const me = (user && people.find((p) => p.user_id === user.id)) || (partToken ? people.find((p) => p.token === partToken) : undefined);
 
@@ -597,11 +626,10 @@ async function buildState(env: Env, request: Request, room: RoomRow): Promise<Ro
   let playlistOptions: RoomState["playlistOptions"] = null;
   if (room.status === "finished") {
     const currentKey = rankFinished(entries, matchRows).map((e) => e.id).join(",");
-    const rows = await env.DB.prepare("SELECT * FROM room_playlists WHERE room_id = ? ORDER BY provider DESC").bind(room.id).all<JobRow>();
-    playlists = rows.results
+    playlists = rows.playlistRows
       .map((r) => toView(r, currentKey, isHost))
       .filter((v) => isHost || (v.status === "done" && !v.stale && (v.provider !== "spotify" || v.isPublic)));
-    if (isHost) playlistOptions = await availability(env);
+    if (isHost) playlistOptions = availabilityFrom(env, rows.providers);
   }
 
   return {
@@ -620,15 +648,19 @@ async function buildState(env: Env, request: Request, room: RoomRow): Promise<Ro
   };
 }
 
-async function state(env: Env, request: Request, room: RoomRow, ctx: ExecutionContext): Promise<Response> {
+/** 방 화면이 3초마다 부르는 요청. 방·내 정보·사람·곡·대진·플레이리스트를 DB 한 번 왕복으로 읽는다. */
+async function stateByCode(env: Env, request: Request, code: string, ctx: ExecutionContext): Promise<Response> {
+  const rows = await loadStateRows(env, request, { code });
+  const room = rows.room;
+  if (!room) throw new HttpError(404, "방을 찾지 못했어요. 방 목록에서 다시 골라 주세요.");
   if (room.status === "finished") {
     // 만드는 중인 플레이리스트가 있으면 화면이 새로 불러올 때마다 조금씩 이어서 만든다
-    const waiting = await env.DB.prepare("SELECT 1 FROM room_playlists WHERE room_id = ? AND status = 'pending' AND lease_until < ? LIMIT 1")
-      .bind(room.id, now())
-      .first();
-    if (waiting) ctx.waitUntil(runPlaylistStep(env, room.id).catch((err) => console.error("playlist step", err)));
+    const t = now();
+    if ((rows.playlistRows as (JobRow & { lease_until?: number })[]).some((r) => r.status === "pending" && (r.lease_until ?? 0) < t)) {
+      ctx.waitUntil(runPlaylistStep(env, room.id).catch((err) => console.error("playlist step", err)));
+    }
   }
-  return json(await buildState(env, request, room));
+  return json(await buildState(env, request, room, rows));
 }
 
 // ---------------------------------------------------------------- 호스트: 플레이리스트 만들기
@@ -1070,10 +1102,10 @@ async function handleApi(request: Request, env: Env, url: URL, ctx: ExecutionCon
 
   const code = parts[1];
   if (!code) throw new HttpError(404, "없는 주소예요.");
-  const room = await getRoom(env, code);
   const action = parts[2];
+  if ((!action || action === "state") && method === "GET") return stateByCode(env, request, code, ctx);
+  const room = await getRoom(env, code);
 
-  if ((!action || action === "state") && method === "GET") return state(env, request, room, ctx);
   if (action === "playlists" && method === "POST") return makePlaylists(env, request, room, ctx);
   if (!action && method === "PATCH") return updateRoom(env, request, room);
   if (action === "join" && method === "POST") return join(env, request, room);

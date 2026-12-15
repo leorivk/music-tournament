@@ -12,17 +12,70 @@ export const STATUS_LABEL: Record<RoomStatus, string> = {
   finished: "끝남",
 };
 
-let rooms: RoomSummary[] | null = null;
+// 지난번에 받은 방 목록을 이 기기에 두고, 화면을 열면 그걸 먼저 그린 뒤 새로 받는다.
+const CACHE_KEY = "mt:rooms";
+// 맛보기(?preview=0,1,3…): 실제 DB를 건드리지 않고 방 개수별 화면을 확인할 때만 쓴다.
+const PREVIEW = new URLSearchParams(location.search).get("preview");
+
+function readCache(): RoomSummary[] | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null");
+    return Array.isArray(v) ? (v as RoomSummary[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function previewRooms(n: number): RoomSummary[] {
+  const names = ["2026년에 가장 많이 들은 곡", "겨울에 듣는 노래", "드라이브 플리", "노동요 월드컵", "새벽 감성", "여름 끝 노래"];
+  const statuses: RoomSummary["status"][] = ["collecting", "revealed", "playing", "finished", "finished", "collecting"];
+  return Array.from({ length: n }, (_, i) => ({
+    code: `PRV${i}`,
+    title: names[i % names.length],
+    status: statuses[i % statuses.length],
+    hostName: i % 2 ? "친구" : "나",
+    participantCount: 3 + i,
+    entryCount: statuses[i % statuses.length] === "collecting" ? i : 8,
+    joined: i % 3 === 0,
+    isHost: i === 0,
+    createdAt: Date.now() - i * 3600_000,
+    cover: null,
+  }));
+}
+
+let rooms: RoomSummary[] | null = PREVIEW !== null ? previewRooms(Number(PREVIEW) || 0) : readCache();
 const listeners = new Set<(r: RoomSummary[] | null) => void>();
 let timer: number | undefined;
 
+type Preloaded = { rooms?: Promise<RoomSummary[] | null>; state?: { code: string; p: Promise<unknown> } };
+/** index.html이 자바스크립트를 받는 동안 미리 보내 둔 요청 */
+export function takePreloaded<K extends keyof Preloaded>(key: K): Preloaded[K] {
+  const pre = (window as unknown as { __mtPre?: Preloaded }).__mtPre;
+  if (!pre) return undefined;
+  const v = pre[key];
+  delete pre[key];
+  return v;
+}
+
 export async function refreshRooms() {
+  if (PREVIEW !== null) return;
   try {
-    rooms = await api<RoomSummary[]>("/rooms");
+    const pre = takePreloaded("rooms");
+    rooms = (pre && (await pre)) || (await api<RoomSummary[]>("/rooms"));
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(rooms));
+    } catch {
+      /* 저장 공간이 없으면 그냥 넘어간다 */
+    }
     listeners.forEach((f) => f(rooms));
   } catch {
     /* 다음에 다시 */
   }
+}
+
+/** 방 목록에 이 방이 있으면 미리 그릴 때 쓴다 */
+export function cachedRoom(code: string): RoomSummary | undefined {
+  return rooms?.find((r) => r.code === code);
 }
 
 export function useRooms(): RoomSummary[] | null {

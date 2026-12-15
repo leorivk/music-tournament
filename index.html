@@ -8,6 +8,32 @@
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // 자바스크립트 묶음을 받는 동안 방 목록과 방 상태를 미리 불러 둔다 (src/rooms.ts의 takePreloaded가 받아 쓴다)
+      (function () {
+        try {
+          var path = location.pathname;
+          if (/^\/(admin|h\/)/.test(path) || /[?&]preview=/.test(location.search)) return;
+          var user = JSON.parse(localStorage.getItem("mt:user") || "null");
+          if (!user || !user.token) return;
+          var pre = (window.__mtPre = {});
+          var get = function (url, extra) {
+            var h = { "x-user-token": user.token };
+            for (var k in extra) if (extra[k]) h[k] = extra[k];
+            return fetch(url, { headers: h }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+          };
+          var m = path.match(/^\/r\/([A-Za-z0-9]+)/);
+          if (!m || matchMedia("(min-width: 1024px)").matches) pre.rooms = get("/api/rooms", {});
+          if (m) {
+            var code = m[1].toUpperCase();
+            pre.state = { code: code, p: get("/api/rooms/" + code + "/state", {
+              "x-host-token": localStorage.getItem("mt:host:" + code),
+              "x-participant-token": localStorage.getItem("mt:part:" + code),
+            }) };
+          }
+        } catch (e) {}
+      })();
+    </script>
     <title>음모론 · 음악 이상형 월드컵</title>
   </head>
   <body>

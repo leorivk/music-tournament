@@ -7,7 +7,7 @@ import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
 import { Stage, toggleFullscreen } from "../components/Stage";
 import { TrackTable } from "../components/TrackTable";
-import { roomHue, STATUS_LABEL, useRooms } from "../rooms";
+import { cachedRoom, roomHue, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
 import { useWide } from "../useWide";
 import { checkYouTubePlayable, SongPlayer } from "../players";
 import { Link, navigate } from "../router";
@@ -25,8 +25,32 @@ const STEPS: { status: RoomStatus; label: string }[] = [
 /** 서버 상태를 바꾸는 요청. 성공하면 바뀐 방 상태를, 실패하면 null을 돌려준다. */
 export type Act = (path: string, body?: unknown, method?: string) => Promise<RoomState | null>;
 
+// 이 탭에서 한 번 본 방은 다시 들어올 때 지난 화면을 먼저 그리고 새로 받는다.
+const stateKey = (code: string) => `mt:state:${code}`;
+function readStateCache(code: string): RoomState | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(stateKey(code)) ?? "null") as RoomState | null;
+  } catch {
+    return null;
+  }
+}
+function writeStateCache(code: string, s: RoomState) {
+  try {
+    sessionStorage.setItem(stateKey(code), JSON.stringify(s));
+  } catch {
+    /* 저장 공간이 없으면 넘어간다 */
+  }
+}
+
 export default function Room({ code }: { code: string }) {
-  const [state, setState] = useState<RoomState | null>(null);
+  const [state, setStateRaw] = useState<RoomState | null>(() => readStateCache(code));
+  const setState = useCallback(
+    (next: RoomState) => {
+      setStateRaw(next);
+      writeStateCache(code, next);
+    },
+    [code],
+  );
   const [loadError, setLoadError] = useState("");
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,14 +66,16 @@ export default function Room({ code }: { code: string }) {
   const load = useCallback(async () => {
     const v = version.current;
     try {
-      const next = await api<RoomState>(`/rooms/${code}/state`, { room: code });
+      const pre = takePreloaded("state");
+      const early = pre && pre.code === code ? ((await pre.p) as RoomState | null) : null;
+      const next = early ?? (await api<RoomState>(`/rooms/${code}/state`, { room: code }));
       // 그사이 내가 뭔가 바꿨다면 오래된 응답은 버린다
       if (v === version.current) setState(next);
       setLoadError("");
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setLoadError(err.message);
     }
-  }, [code]);
+  }, [code, setState]);
 
   // 3초마다 새로 불러온다 (탭이 안 보일 땐 쉰다)
   useEffect(() => {
@@ -66,10 +92,13 @@ export default function Room({ code }: { code: string }) {
   }, [load]);
 
   // 내가 바꾼 결과를 바로 반영하고, 그 전에 떠난 폴링 응답은 버린다
-  const apply = useCallback((next: RoomState) => {
-    version.current++;
-    setState(next);
-  }, []);
+  const apply = useCallback(
+    (next: RoomState) => {
+      version.current++;
+      setState(next);
+    },
+    [setState],
+  );
 
   // 서버 상태를 바꾸는 요청. 응답이 방 전체 상태면 바로 반영한다.
   const act: Act = useCallback(
@@ -94,7 +123,7 @@ export default function Room({ code }: { code: string }) {
         setBusy(false);
       }
     },
-    [code, load, flash, apply],
+    [code, load, flash, apply, setState],
   );
 
   // 단계가 바뀌면 진행 메뉴를 접는다
@@ -127,7 +156,7 @@ export default function Room({ code }: { code: string }) {
       </main>
     );
   }
-  if (!state) return <main className="page narrow muted">불러오는 중…</main>;
+  if (!state) return <RoomSkeleton code={code} wide={wideScreen} />;
 
   const { room, isHost, me } = state;
   const stepIndex = STEPS.findIndex((s) => s.status === room.status);
@@ -859,6 +888,58 @@ function PlaylistRow({ list: l, isHost, busy, retry }: { list: PlaylistView; isH
           </ul>
         </details>
       )}
+    </div>
+  );
+}
+
+/** 방을 처음 불러오는 동안: 글자 대신 화면 모양을 먼저 보여 준다. 방 목록에 있던 방이면 이름과 색도 먼저 그린다. */
+function RoomSkeleton({ code, wide }: { code: string; wide: boolean }) {
+  const known = cachedRoom(code);
+  if (wide) {
+    return (
+      <main className="page" aria-busy="true" aria-label="방을 불러오는 중">
+        <header className="band" style={{ "--hue": roomHue(code) } as React.CSSProperties}>
+          <div className="band-cover skel" />
+          <div className="band-text">
+            {known ? <div className="band-eyebrow">{STATUS_LABEL[known.status]}</div> : <div className="skel skel-line" style={{ width: 90 }} />}
+            {known ? (
+              <h1 className={`band-title${known.title.length > 12 ? " long" : ""}`}>{known.title}</h1>
+            ) : (
+              <div className="skel skel-title" />
+            )}
+            <div className="skel skel-line" style={{ width: 260 }} />
+          </div>
+        </header>
+        <div className="band-body">
+          <div className="skel skel-block" />
+          <SkeletonRows count={4} />
+        </div>
+      </main>
+    );
+  }
+  return (
+    <main className="page narrow" aria-busy="true" aria-label="방을 불러오는 중">
+      <div className="skel skel-line" style={{ width: 80, marginTop: 8 }} />
+      {known ? <h1 className="top-gap">{known.title}</h1> : <div className="skel skel-title small top-gap" />}
+      <div className="skel skel-line" style={{ width: "100%", height: 6, marginTop: 14 }} />
+      <div className="skel skel-block" />
+      <div className="skel skel-block tall" />
+    </main>
+  );
+}
+
+export function SkeletonRows({ count }: { count: number }) {
+  return (
+    <div className="skel-rows" aria-hidden>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="skel-row">
+          <div className="skel skel-thumb" />
+          <div className="grow">
+            <div className="skel skel-line" style={{ width: `${55 - i * 7}%` }} />
+            <div className="skel skel-line short" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
