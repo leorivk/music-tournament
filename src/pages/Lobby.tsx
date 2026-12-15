@@ -91,6 +91,9 @@ export default function Lobby() {
           </div>
         )}
       </section>
+      <footer className="site-footer">
+        <a href="/privacy">개인정보처리방침</a>
+      </footer>
     </main>
   );
 }

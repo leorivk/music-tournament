@@ -321,3 +321,8 @@ a.button.primary:hover { filter: brightness(1.08); }
 a.button.small { padding: 0.35rem 0.85rem; font-size: 0.8125rem; }
 .admin-room .redirect-uri { background: var(--surface); }
 .confirm-remove { gap: 0.35rem; flex-shrink: 0; }
+
+/* 아래쪽 작은 링크(개인정보처리방침) */
+.site-footer { margin-top: 2.5rem; text-align: center; font-size: 0.8125rem; }
+.site-footer a { color: var(--muted); text-decoration: none; }
+.site-footer a:hover { color: var(--text); text-decoration: underline; }

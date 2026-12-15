@@ -43,6 +43,9 @@ export default function Welcome() {
         </button>
         <p className="hint">본명은 내가 들어간 방을 만든 사람에게만 보이고, 다른 사람에겐 닉네임만 보여요. 이 기기에 저장돼서 다음부터는 바로 방 목록이 나와요.</p>
       </form>
+      <footer className="site-footer">
+        <a href="/privacy">개인정보처리방침</a>
+      </footer>
     </main>
   );
 }
