@@ -343,8 +343,6 @@ a.button.small { padding: 0.35rem 0.85rem; font-size: 0.8125rem; }
 .side-brand { display: flex; align-items: center; gap: 0.65rem; font-weight: 800; font-size: 1.35rem; letter-spacing: -0.03em; color: var(--muted); }
 .side-brand img { width: 40px; height: 40px; }
 .side-brand:hover, .side-brand.active { color: var(--text); }
-.side-create { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
-.side-create input { padding: 0.6rem 1rem; }
 .side-rooms { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .side-head { font-weight: 700; color: var(--muted); font-size: 0.9375rem; padding: 0 0.1rem; }
 .side-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0.6rem -0.5rem 0; padding-right: 2px; }
@@ -530,12 +528,36 @@ a.button.small { padding: 0.35rem 0.85rem; font-size: 0.8125rem; }
 }
 .home-empty-mark { width: 88px; opacity: 0.22; filter: grayscale(1) brightness(2); margin-bottom: 1rem; }
 .home-empty h2 { font-size: 1.5rem; font-weight: 800; margin: 0 0 0.4rem; }
-.home-empty-form { display: flex; gap: 0.5rem; margin-top: 1.5rem; }
-.home-empty-form input { flex: 1; min-width: 0; }
-.home-empty-form button { white-space: nowrap; padding-left: 1.4rem; padding-right: 1.4rem; }
+.home-empty-button { margin-top: 1.5rem; padding-left: 2rem; padding-right: 2rem; }
 button.room-card {
   display: flex; align-items: stretch; justify-content: flex-start; border-radius: 8px;
   padding: 0.75rem 0.75rem 0.9rem; white-space: normal; min-height: 0; font-weight: 400; letter-spacing: normal; font-size: 1rem;
 }
 button.room-card.new-card:hover:not(:disabled) { background: #181818; transform: none; }
 .side-empty { font-size: 0.8125rem; color: var(--muted); padding: 0.4rem 0; margin: 0; line-height: 1.5; }
+
+/* 사이드바 위: 로고 + 작은 '+ 새 방' 버튼 (스포티파이의 '만들기' 버튼처럼) */
+.side-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+button.side-new {
+  min-height: 36px; padding: 0.4rem 0.95rem 0.4rem 0.75rem; gap: 0.4rem; background: #242424; font-size: 0.875rem;
+}
+button.side-new:hover:not(:disabled) { background: #2e2e2e; transform: scale(1.04); }
+.side-new-plus { position: relative; width: 12px; height: 12px; }
+.side-new-plus::before, .side-new-plus::after { content: ""; position: absolute; background: currentColor; border-radius: 1px; }
+.side-new-plus::before { left: 5px; top: 0; width: 2px; height: 12px; }
+.side-new-plus::after { top: 5px; left: 0; width: 12px; height: 2px; }
+
+/* 가운데 창 */
+dialog.modal {
+  padding: 0; border: none; border-radius: 12px; background: #242424; color: var(--text);
+  width: min(440px, calc(100vw - 2rem)); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+dialog.modal::backdrop { background: rgba(0, 0, 0, 0.66); }
+dialog.modal[open] { animation: modal-in 0.14s ease-out; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+@media (prefers-reduced-motion: reduce) { dialog.modal[open] { animation: none; } }
+.modal-body { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.5rem; }
+.modal-body h2 { font-size: 1.5rem; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+.modal-field { margin-top: 0.75rem; }
+.modal-field input { background: #3a3a3a; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }

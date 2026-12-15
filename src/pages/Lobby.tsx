@@ -6,9 +6,10 @@ import { Link, navigate } from "../router";
 import { useProfile } from "../api";
 import { fillThumb } from "../thumb";
 import { useWide } from "../useWide";
+import { openNewRoom } from "../components/NewRoomDialog";
 
 // 방 목록: 새 방 만들기, 눌러서 들어가기.
-// PC에서는 새 방 만들기가 왼쪽 사이드바에 있어서, 여기엔 큰 머리와 방 표만 둔다.
+// PC에서는 새 방을 가운데 창(NewRoomDialog)에서 만들고, 여기엔 인사와 방 카드를 둔다.
 export default function Lobby() {
   const rooms = useRooms();
   const wide = useWide();
@@ -173,10 +174,10 @@ function RoomCard({ room: r }: { room: RoomSummary }) {
   );
 }
 
-/** 방 카드 줄 끝의 '새 방 만들기' 칸. 누르면 왼쪽 사이드바의 방 이름 칸으로 간다. */
+/** 방 카드 줄 끝의 '새 방 만들기' 칸. 누르면 새 방 창이 뜬다. */
 function NewRoomCard({ first }: { first: boolean }) {
   return (
-    <button type="button" className="room-card new-card" onClick={() => document.getElementById("side-new-room")?.focus()}>
+    <button type="button" className="room-card new-card" onClick={openNewRoom}>
       <div className="room-card-cover new-cover" aria-hidden>
         <span className="plus" />
       </div>
@@ -186,34 +187,16 @@ function NewRoomCard({ first }: { first: boolean }) {
   );
 }
 
-/** 방이 하나도 없을 때: 큰 빈 표 대신 한 줄 설명과 바로 만드는 칸 */
+/** 방이 하나도 없을 때: 큰 빈 표 대신 한 줄 설명과 새 방 버튼 */
 function EmptyHome() {
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await createRoom(title);
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
-  }
   return (
     <section className="home-empty">
       <img className="home-empty-mark" src="/logo.png" alt="" />
       <h2>아직 열린 방이 없어요</h2>
       <p className="muted">주제를 정해 첫 방을 만들고, 주소를 친구들에게 보내 보세요.</p>
-      <form className="home-empty-form" onSubmit={create}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="방 이름 (예: 겨울에 듣는 노래)" maxLength={60} aria-label="새 방 이름" />
-        <button className="primary" disabled={busy}>
-          새 방 만들기
-        </button>
-      </form>
-      {error && <p className="error">{error}</p>}
+      <button type="button" className="primary big home-empty-button" onClick={openNewRoom}>
+        새 방 만들기
+      </button>
     </section>
   );
 }

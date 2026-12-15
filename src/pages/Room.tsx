@@ -9,6 +9,7 @@ import { Stage, toggleFullscreen } from "../components/Stage";
 import { TrackTable } from "../components/TrackTable";
 import { cachedRoom, roomHue, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
 import { useWide } from "../useWide";
+import { openNewRoom } from "../components/NewRoomDialog";
 import { checkYouTubePlayable, SongPlayer } from "../players";
 import { Link, navigate } from "../router";
 
@@ -713,7 +714,7 @@ function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy:
                     결승 다시 고르기
                   </button>
                 )}
-                <button className="primary" onClick={() => navigate("/")}>
+                <button className="primary" onClick={() => openNewRoom() || navigate("/")}>
                   새 방 만들기
                 </button>
               </div>
