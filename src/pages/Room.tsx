@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { LinkPreview, RoomState, RoomStatus, Song } from "../../shared/types";
+import type { LinkPreview, PlaylistProvider, PlaylistView, RoomState, RoomStatus, Song } from "../../shared/types";
 import { api, ApiError, copyText, fmtTime, hostLink, parseTimeInput } from "../api";
 import { Bracket } from "../components/Bracket";
 import { ProfileBar } from "../components/ProfileBar";
@@ -173,7 +173,7 @@ export default function Room({ code }: { code: string }) {
 
       {room.status === "collecting" && <People state={state} />}
 
-      {room.status === "revealed" && <SongList state={state} />}
+      {room.status === "revealed" && <SongList state={state} act={act} busy={busy} flash={flash} />}
 
       {room.status === "playing" && state.bracket && (isHost ? <Stage state={state} act={act} busy={busy} flash={flash} /> : <Watch state={state} />)}
 
@@ -487,13 +487,38 @@ function People({ state }: { state: RoomState }) {
 
 // ---------------------------------------------------------------- 공개, 관전, 결과
 
-function SongList({ state }: { state: RoomState }) {
+function SongList({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
+  // 호스트는 시작 전까지 장난 링크나 겹친 곡을 뺄 수 있다. 실수하지 않게 한 번 더 묻는다.
+  const [confirm, setConfirm] = useState<string | null>(null);
+  async function remove(s: Song) {
+    if (await act(`/entries/${s.id}`, undefined, "DELETE")) flash(`'${s.title}'을 뺐어요`);
+    setConfirm(null);
+  }
   return (
     <section className="card">
       <h2>모인 곡 {state.songs?.length ?? 0}개</h2>
       <div className="song-list">
-        {state.songs?.map((s) => <SongCard key={s.id} song={s} />)}
+        {state.songs?.map((s) => (
+          <SongCard key={s.id} song={s}>
+            {state.isHost &&
+              (confirm === s.id ? (
+                <div className="row confirm-remove">
+                  <button className="ghost small" onClick={() => setConfirm(null)}>
+                    취소
+                  </button>
+                  <button className="danger small" disabled={busy} onClick={() => remove(s)}>
+                    정말 빼기
+                  </button>
+                </div>
+              ) : (
+                <button className="ghost" onClick={() => setConfirm(s.id)}>
+                  빼기
+                </button>
+              ))}
+          </SongCard>
+        ))}
       </div>
+      {state.isHost && <p className="hint">겹친 곡이나 장난 링크는 토너먼트를 시작하기 전까지 뺄 수 있어요.</p>}
       {!state.isHost && <p className="hint">호스트가 토너먼트를 시작하면 이 화면에서 대진을 같이 볼 수 있어요.</p>}
     </section>
   );
@@ -596,6 +621,7 @@ function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy:
           </div>
         </section>
       )}
+      <Playlists state={state} act={act} busy={busy} />
       <div className="result-grid">
         <section className="card">
           <h3>전체 순위</h3>
@@ -614,5 +640,128 @@ function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy:
         )}
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------- 결과 플레이리스트
+
+const PL_LABEL: Record<PlaylistProvider, string> = { spotify: "스포티파이", youtube: "유튜브 뮤직" };
+
+function Playlists({ state, act, busy }: { state: RoomState; act: Act; busy: boolean }) {
+  const { isHost, playlistOptions: options } = state;
+  const lists = state.playlists ?? [];
+  const byProvider = (p: PlaylistProvider) => lists.find((l) => l.provider === p);
+  // 이미 만들었거나 만드는 중이면 고를 수 없다(같은 걸 두 번 만들지 않게)
+  const choosable = (["spotify", "youtube"] as PlaylistProvider[]).filter((p) => {
+    const l = byProvider(p);
+    return options?.[p] === "ready" && (!l || l.stale);
+  });
+  const [picked, setPicked] = useState<PlaylistProvider[]>([]);
+  const [spotifyPublic, setSpotifyPublic] = useState(false);
+  useEffect(() => setPicked((cur) => cur.filter((p) => choosable.includes(p))), [choosable.join()]);
+
+  if (!isHost && !lists.length) return null;
+  const nothingConnected = isHost && options && !Object.values(options).some((v) => v === "ready");
+  if (nothingConnected && !lists.length) {
+    return (
+      <section className="card playlists">
+        <h3>플레이리스트</h3>
+        <p className="muted small">관리자 화면에서 스포티파이나 유튜브 계정을 연결하면, 이 결과를 1위부터 순서대로 플레이리스트로 만들 수 있어요.</p>
+      </section>
+    );
+  }
+
+  const make = (providers: PlaylistProvider[]) => act("/playlists", { providers, spotifyPublic });
+
+  return (
+    <section className="card playlists">
+      <h3>플레이리스트</h3>
+      {lists.length > 0 && (
+        <div className="playlist-rows">
+          {lists.map((l) => (
+            <PlaylistRow key={l.provider} list={l} isHost={isHost} busy={busy} retry={() => make([l.provider])} />
+          ))}
+        </div>
+      )}
+      {isHost && choosable.length > 0 && (
+        <div className="playlist-make">
+          <p className="muted small">결과를 1위부터 순서대로 담아요. 다른 곳에서 낸 곡은 제목으로 찾아 넣어요.</p>
+          <div className="row wrap">
+            {choosable.map((p) => (
+              <label key={p} className="check">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(p)}
+                  onChange={(e) => setPicked((cur) => (e.target.checked ? [...cur, p] : cur.filter((x) => x !== p)))}
+                />
+                {PL_LABEL[p]}
+              </label>
+            ))}
+          </div>
+          {picked.includes("spotify") && (
+            <label className="check small">
+              <input type="checkbox" checked={spotifyPublic} onChange={(e) => setSpotifyPublic(e.target.checked)} />
+              스포티파이 플레이리스트를 공개로 만들기 (공개해야 다른 사람도 링크로 열 수 있어요)
+            </label>
+          )}
+          <button className="primary" disabled={busy || picked.length === 0} onClick={() => make(picked)}>
+            플레이리스트 만들기
+          </button>
+        </div>
+      )}
+      {isHost && options && choosable.length === 0 && lists.length < 2 && (
+        <p className="muted small">
+          {(["spotify", "youtube"] as PlaylistProvider[])
+            .filter((p) => options[p] !== "ready" && !byProvider(p))
+            .map((p) => `${PL_LABEL[p]}는 관리자 화면에서 계정을 연결하면 만들 수 있어요.`)
+            .join(" ")}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function PlaylistRow({ list: l, isHost, busy, retry }: { list: PlaylistView; isHost: boolean; busy: boolean; retry: () => void }) {
+  const label = PL_LABEL[l.provider];
+  return (
+    <div className={`playlist-row ${l.provider}`}>
+      <div className="row between wrap">
+        <strong>{label}</strong>
+        {l.status === "working" && (
+          <span className="muted small">
+            만드는 중… {l.added}/{l.total}
+          </span>
+        )}
+        {l.status === "done" && l.url && !l.stale && (
+          <a className="button primary small" href={l.url} target="_blank" rel="noreferrer">
+            {label}에서 열기
+          </a>
+        )}
+        {l.status === "failed" && isHost && (
+          <button className="small" disabled={busy} onClick={retry}>
+            다시 시도
+          </button>
+        )}
+      </div>
+      {l.status === "failed" && isHost && l.error && <p className="error small">{l.error}</p>}
+      {l.stale && isHost && l.status !== "working" && (
+        <p className="muted small">결과가 바뀌었어요. 아래에서 다시 골라 만들면 새 순서로 바꿔요.</p>
+      )}
+      {l.status === "done" && isHost && l.provider === "spotify" && !l.isPublic && (
+        <p className="muted small">비공개라 다른 사람은 이 링크로 열 수 없어요.</p>
+      )}
+      {l.skipped.length > 0 && (
+        <details className="small">
+          <summary>못 넣은 곡 {l.skipped.length}개</summary>
+          <ul>
+            {l.skipped.map((x, i) => (
+              <li key={i}>
+                {x.title} <span className="muted">· {x.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }

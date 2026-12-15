@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AdminRoom, AdminRoomDetail, RoomStatus } from "../../shared/types";
+import type { AdminConnection, AdminRoom, AdminRoomDetail, PlaylistProvider, RoomStatus } from "../../shared/types";
 import { api, ApiError, copyText } from "../api";
 import { Link } from "../router";
 
@@ -128,6 +128,8 @@ export default function Admin() {
         <h1>관리자</h1>
         <p className="muted small">숨긴 방은 방 목록에서만 빠지고, 링크로는 계속 들어갈 수 있어요. 지운 방은 되살릴 수 없어요.</p>
       </header>
+
+      <Connections call={call} flash={flash} />
 
       <section className="card">
         <div className="row between wrap">
@@ -342,5 +344,132 @@ function AdminRoomDetailView({ code, call, reload, flash }: { code: string; call
         ))}
       </ul>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- 플레이리스트 계정 연결
+
+const PROVIDER_LABEL: Record<PlaylistProvider, string> = { spotify: "스포티파이", youtube: "유튜브 (유튜브 뮤직)" };
+
+function Connections({ call, flash }: { call: Call; flash: (m: string) => void }) {
+  const [list, setList] = useState<AdminConnection[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<PlaylistProvider | null>(null);
+  const [confirm, setConfirm] = useState<PlaylistProvider | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setList(await call<AdminConnection[]>("/connections"));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }, [call]);
+
+  useEffect(() => {
+    load();
+    // 연결하고 돌아왔으면 알려 주고 주소를 정리한다
+    const params = new URLSearchParams(location.search);
+    const connected = params.get("connected");
+    if (connected === "spotify" || connected === "youtube") {
+      flash(`${PROVIDER_LABEL[connected]} 계정을 연결했어요`);
+      history.replaceState(null, "", "/admin");
+    }
+  }, [load, flash]);
+
+  async function connect(p: PlaylistProvider) {
+    setBusy(p);
+    setError("");
+    try {
+      const { url } = await call<{ url: string }>(`/connections/${p}`, "POST", {});
+      location.href = url;
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(null);
+    }
+  }
+
+  async function unlink(p: PlaylistProvider) {
+    setBusy(p);
+    setError("");
+    try {
+      setList(await call<AdminConnection[]>(`/connections/${p}`, "DELETE"));
+      setConfirm(null);
+      flash("연결을 끊었어요");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2>플레이리스트 계정</h2>
+      <p className="muted small">
+        여기서 연결한 계정에 결과 플레이리스트가 만들어져요. 방을 만든 사람이 결과 화면에서 '플레이리스트 만들기'를 눌러야 만들어요.
+      </p>
+      {error && <p className="error top-gap">{error}</p>}
+      {list === null ? (
+        <p className="muted small top-gap">불러오는 중…</p>
+      ) : (
+        <div className="admin-list top-gap">
+          {list.map((c) => (
+            <div key={c.provider} className="admin-room">
+              <div className="row between wrap">
+                <div>
+                  <strong>{PROVIDER_LABEL[c.provider]}</strong>
+                  <div className="muted small">
+                    {!c.configured
+                      ? `Cloudflare 비밀값 ${c.secretNames.join(", ")}을 넣으면 연결할 수 있어요.`
+                      : c.connected
+                        ? `${c.account ?? "연결된 계정"} 계정에 만들어요`
+                        : "아직 연결하지 않았어요."}
+                  </div>
+                </div>
+                <div className="row wrap">
+                  {c.configured && !c.connected && (
+                    <button className="primary small" disabled={busy !== null} onClick={() => connect(c.provider)}>
+                      연결하기
+                    </button>
+                  )}
+                  {c.connected && confirm !== c.provider && (
+                    <>
+                      <button className="small" disabled={busy !== null} onClick={() => connect(c.provider)}>
+                        다시 연결
+                      </button>
+                      <button className="small" disabled={busy !== null} onClick={() => setConfirm(c.provider)}>
+                        연결 끊기
+                      </button>
+                    </>
+                  )}
+                  {c.connected && confirm === c.provider && (
+                    <>
+                      <button className="small" onClick={() => setConfirm(null)}>
+                        그대로 두기
+                      </button>
+                      <button className="danger small" disabled={busy !== null} onClick={() => unlink(c.provider)}>
+                        정말 끊기
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="admin-note">
+                개발자 콘솔에 넣을 리디렉션 주소
+                <div className="row wrap">
+                  <code className="redirect-uri">{c.redirectUri}</code>
+                  <button
+                    className="ghost small"
+                    onClick={async () => flash((await copyText(c.redirectUri)) ? "주소를 복사했어요" : "복사하지 못했어요. 직접 골라 복사해 주세요.")}
+                  >
+                    복사
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

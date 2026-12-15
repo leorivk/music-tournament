@@ -1,10 +1,25 @@
-import type { AdminRoom, AdminRoomDetail, BracketData, LinkPreview, MatchView, Profile, RoomInfo, RoomState, RoomStatus, RoomSummary, Song } from "../shared/types";
+import type { AdminRoom, AdminRoomDetail, BracketData, LinkPreview, MatchView, PlaylistView, Profile, RoomInfo, RoomState, RoomStatus, RoomSummary, Song } from "../shared/types";
 import { generateBracket, roundLabels } from "./bracket";
 import { fmtLength, isSimilarTitle, parseLink } from "./links";
 import { LinkError, resolveSpotifyShortLink, spotifyMeta, youtubeMeta } from "./meta";
+import {
+  availability,
+  disconnect,
+  finishConnect,
+  isProvider,
+  listConnections,
+  makeItems,
+  PlaylistError,
+  rankFinished,
+  runPlaylistStep,
+  startConnect,
+  toView,
+  type JobRow,
+  type PlaylistEnv,
+} from "./playlists";
 import { ensureSchema } from "./schema";
 
-export interface Env {
+export interface Env extends PlaylistEnv {
   DB: D1Database;
   ASSETS: Fetcher;
   /** 선택: YouTube Data API v3 키 (wrangler secret) */
@@ -460,8 +475,29 @@ async function updateEntry(env: Env, request: Request, room: RoomRow, entryId: s
 }
 
 async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: string): Promise<Response> {
+  // 방을 만든 사람은 토너먼트 시작 전(곡 모으기·곡 공개)까지 누구 곡이든 뺄 수 있다
+  if (isHostOf(request, room, await getUser(env, request))) {
+    if (room.status !== "collecting" && room.status !== "revealed") {
+      throw new HttpError(409, "토너먼트가 시작돼서 곡을 뺄 수 없어요. 대진표가 깨져요.");
+    }
+    const res = await env.DB.prepare(
+      "DELETE FROM entries WHERE id = ? AND room_id = ? AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status IN ('collecting','revealed'))",
+    )
+      .bind(entryId, room.id, room.id)
+      .run();
+    if (!res.meta.changes) {
+      const fresh = await env.DB.prepare("SELECT status FROM rooms WHERE id = ?").bind(room.id).first<{ status: RoomStatus }>();
+      if (fresh && fresh.status !== "collecting" && fresh.status !== "revealed") throw new HttpError(409, "토너먼트가 시작돼서 곡을 뺄 수 없어요. 대진표가 깨져요.");
+      throw new HttpError(404, "곡을 찾지 못했어요. 이미 빠졌을 수 있어요.");
+    }
+    return json(await buildState(env, request, room));
+  }
   const e = await getOwnEntry(env, request, room, entryId);
-  await env.DB.prepare("DELETE FROM entries WHERE id = ?").bind(e.id).run();
+  // 내 곡 빼기도 곡 모으는 중일 때만(그사이 마감됐으면 그대로 둔다)
+  const res = await env.DB.prepare("DELETE FROM entries WHERE id = ? AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'collecting')")
+    .bind(e.id, room.id)
+    .run();
+  if (!res.meta.changes) throw new HttpError(409, "곡 제출이 마감됐어요.");
   return json(await buildState(env, request, room));
 }
 
@@ -552,6 +588,19 @@ async function buildState(env: Env, request: Request, room: RoomRow): Promise<Ro
   }
 
   const decided = matchRows.some((m) => !m.is_bye && m.winner);
+
+  // 끝난 방의 플레이리스트. 다른 사람에게는 다 만든 것만, 스포티파이는 공개로 만든 것만 보인다(비공개는 링크로 열 수 없다).
+  let playlists: PlaylistView[] = [];
+  let playlistOptions: RoomState["playlistOptions"] = null;
+  if (room.status === "finished") {
+    const currentKey = rankFinished(entries, matchRows).map((e) => e.id).join(",");
+    const rows = await env.DB.prepare("SELECT * FROM room_playlists WHERE room_id = ? ORDER BY provider DESC").bind(room.id).all<JobRow>();
+    playlists = rows.results
+      .map((r) => toView(r, currentKey, isHost))
+      .filter((v) => isHost || (v.status === "done" && !v.stale && (v.provider !== "spotify" || v.isPublic)));
+    if (isHost) playlistOptions = await availability(env);
+  }
+
   return {
     room: info,
     isHost,
@@ -563,10 +612,75 @@ async function buildState(env: Env, request: Request, room: RoomRow): Promise<Ro
     songs,
     bracket,
     canReopen: isHost && (room.status === "revealed" || (room.status === "playing" && !decided)),
+    playlists,
+    playlistOptions,
   };
 }
 
-async function state(env: Env, request: Request, room: RoomRow): Promise<Response> {
+async function state(env: Env, request: Request, room: RoomRow, ctx: ExecutionContext): Promise<Response> {
+  if (room.status === "finished") {
+    // 만드는 중인 플레이리스트가 있으면 화면이 새로 불러올 때마다 조금씩 이어서 만든다
+    const waiting = await env.DB.prepare("SELECT 1 FROM room_playlists WHERE room_id = ? AND status = 'pending' AND lease_until < ? LIMIT 1")
+      .bind(room.id, now())
+      .first();
+    if (waiting) ctx.waitUntil(runPlaylistStep(env, room.id).catch((err) => console.error("playlist step", err)));
+  }
+  return json(await buildState(env, request, room));
+}
+
+// ---------------------------------------------------------------- 호스트: 플레이리스트 만들기
+
+function kstDate(): string {
+  return new Date(now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+async function makePlaylists(env: Env, request: Request, room: RoomRow, ctx: ExecutionContext): Promise<Response> {
+  await requireHost(env, request, room);
+  if (room.status !== "finished") throw new HttpError(409, "토너먼트가 끝난 뒤에 만들 수 있어요.");
+  const body = await readBody<{ providers: unknown[]; spotifyPublic: boolean }>(request);
+  const providers = [...new Set((Array.isArray(body.providers) ? body.providers : []).filter(isProvider))];
+  if (!providers.length) throw new HttpError(400, "스포티파이나 유튜브 뮤직 중 하나 이상 골라 주세요.");
+  const avail = await availability(env);
+  for (const p of providers) {
+    const label = p === "spotify" ? "스포티파이" : "유튜브";
+    if (avail[p] === "notConfigured") throw new HttpError(400, `${label} 연결 설정이 아직 없어요. 관리자에게 설정을 부탁해 주세요.`);
+    if (avail[p] === "notConnected") throw new HttpError(400, `${label} 계정이 아직 연결되지 않았어요. 관리자 화면에서 먼저 연결해 주세요.`);
+  }
+  const [entriesRes, matchesRes] = await env.DB.batch([
+    env.DB.prepare("SELECT * FROM entries WHERE room_id = ? ORDER BY created_at").bind(room.id),
+    env.DB.prepare("SELECT * FROM matches WHERE room_id = ? ORDER BY round, idx").bind(room.id),
+  ]);
+  const ranked = rankFinished(entriesRes.results as unknown as EntryRow[], matchesRes.results as unknown as MatchRow[]);
+  if (!ranked.length) throw new HttpError(409, "결과가 없어서 만들 수 없어요.");
+  const key = ranked.map((e) => e.id).join(",");
+  const items = JSON.stringify(makeItems(ranked));
+  const name = cutChars(`곡드컵 · ${room.title}`.replace(/[<>]/g, ""), 100);
+  const description = `곡드컵 결과를 1위부터 순서대로 담았어요. (${kstDate()})`;
+  // 같은 결과로 이미 만들었거나 만드는 중이면 그대로 둔다(두 번 눌러도 하나만).
+  // 실패했던 것은 이어서 다시 한다. 결과가 바뀌었으면 예전 플레이리스트를 새 순서로 바꾼다.
+  const same = "result_key = excluded.result_key";
+  await env.DB.batch(
+    providers.map((p) =>
+      env.DB.prepare(
+        `INSERT INTO room_playlists (room_id, provider, status, result_key, public, name, description, items, lease_until, updated_at)
+         VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, 0, ?)
+         ON CONFLICT(room_id, provider) DO UPDATE SET
+           status = CASE WHEN ${same} AND status != 'failed' THEN status ELSE 'pending' END,
+           error = CASE WHEN ${same} AND status != 'failed' THEN error ELSE NULL END,
+           replace_id = CASE WHEN ${same} THEN replace_id ELSE COALESCE(playlist_id, replace_id) END,
+           playlist_id = CASE WHEN ${same} THEN playlist_id ELSE NULL END,
+           url = CASE WHEN ${same} THEN url ELSE NULL END,
+           items = CASE WHEN ${same} THEN items ELSE excluded.items END,
+           name = CASE WHEN ${same} THEN name ELSE excluded.name END,
+           description = CASE WHEN ${same} THEN description ELSE excluded.description END,
+           public = CASE WHEN ${same} THEN public ELSE excluded.public END,
+           lease_until = CASE WHEN ${same} THEN lease_until ELSE 0 END,
+           updated_at = excluded.updated_at,
+           result_key = excluded.result_key`,
+      ).bind(room.id, p, key, p === "spotify" && body.spotifyPublic === true ? 1 : 0, name, description, items, now()),
+    ),
+  );
+  ctx.waitUntil(runPlaylistStep(env, room.id).catch((err) => console.error("playlist step", err)));
   return json(await buildState(env, request, room));
 }
 
@@ -832,6 +946,18 @@ function requireEditable(room: RoomRow): void {
 async function handleAdmin(request: Request, env: Env, parts: string[], method: string): Promise<Response> {
   await requireAdmin(env, request);
   if (parts[0] === "check" && method === "POST") return json({ ok: true });
+  if (parts[0] === "connections") {
+    const origin = new URL(request.url).origin;
+    if (parts.length === 1 && method === "GET") return json(await listConnections(env, origin));
+    const provider = parts[1];
+    if (!isProvider(provider)) throw new HttpError(404, "없는 주소예요.");
+    if (parts.length === 2 && method === "POST") return json({ url: await startConnect(env, provider, origin, randomToken()) });
+    if (parts.length === 2 && method === "DELETE") {
+      await disconnect(env, provider);
+      return json(await listConnections(env, origin));
+    }
+    throw new HttpError(404, "없는 주소예요.");
+  }
   if (parts[0] !== "rooms") throw new HttpError(404, "없는 주소예요.");
   if (parts.length === 1 && method === "GET") return adminListRooms(env);
   const room = await getRoom(env, parts[1] ?? "");
@@ -849,6 +975,7 @@ async function handleAdmin(request: Request, env: Env, parts: string[], method: 
     const body = await readBody<{ confirmCode: string }>(request);
     if (String(body.confirmCode ?? "").toUpperCase() !== room.code) throw new HttpError(400, "지울 방의 코드를 정확히 넣어 주세요.");
     await env.DB.batch([
+      env.DB.prepare("DELETE FROM room_playlists WHERE room_id = ?").bind(room.id),
       env.DB.prepare("DELETE FROM matches WHERE room_id = ?").bind(room.id),
       env.DB.prepare("DELETE FROM entries WHERE room_id = ?").bind(room.id),
       env.DB.prepare("DELETE FROM participants WHERE room_id = ?").bind(room.id),
@@ -885,12 +1012,45 @@ async function handleAdmin(request: Request, env: Env, parts: string[], method: 
 
 // ---------------------------------------------------------------- 라우팅
 
-async function handleApi(request: Request, env: Env, url: URL): Promise<Response> {
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+/** 계정 연결이 실패했을 때 보여 줄 작은 페이지 (문구는 우리가 정한 것만 쓴다) */
+function oauthErrorPage(message: string): Response {
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>계정 연결 · 곡드컵</title><style>body{margin:0;background:#121212;color:#fff;font:16px/1.6 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;display:grid;place-items:center;min-height:100vh}
+main{max-width:440px;padding:24px;background:#181818;border-radius:12px;margin:16px}h1{font-size:20px;margin:0 0 8px}p{color:#b3b3b3;margin:0 0 20px}
+a{display:inline-block;background:#1ed760;color:#000;font-weight:700;padding:10px 20px;border-radius:999px;text-decoration:none}</style></head>
+<body><main><h1>계정을 연결하지 못했어요</h1><p>${escapeHtml(message)}</p><a href="/admin">관리자 화면으로 돌아가기</a></main></body></html>`;
+  return new Response(html, { status: 400, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}
+
+async function oauthCallback(env: Env, url: URL, provider: string): Promise<Response> {
+  if (!isProvider(provider)) return oauthErrorPage("없는 주소예요.");
+  const code = url.searchParams.get("code");
+  const stateParam = url.searchParams.get("state");
+  if (url.searchParams.get("error") || !code || !stateParam) {
+    if (stateParam) await env.DB.prepare("DELETE FROM oauth_states WHERE state = ?").bind(stateParam).run();
+    return oauthErrorPage("로그인 화면에서 허용하지 않았거나 취소했어요. 관리자 화면에서 다시 연결해 주세요.");
+  }
+  try {
+    await finishConnect(env, provider, code, stateParam);
+  } catch (err) {
+    if (err instanceof PlaylistError) return oauthErrorPage(err.message);
+    console.error(err);
+    return oauthErrorPage("연결하다가 문제가 생겼어요. 잠시 뒤 다시 해 주세요.");
+  }
+  return new Response(null, { status: 302, headers: { location: `/admin?connected=${provider}`, "cache-control": "no-store" } });
+}
+
+async function handleApi(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response> {
   await ensureSchema(env.DB);
   const parts = url.pathname.replace(/^\/api\/?/, "").split("/").filter(Boolean);
   const method = request.method;
 
   if (parts[0] === "admin") return handleAdmin(request, env, parts.slice(1), method);
+  if (parts[0] === "oauth" && parts[2] === "callback" && method === "GET") return oauthCallback(env, url, parts[1] ?? "");
 
   if (parts[0] === "users") {
     if (parts.length === 1 && method === "POST") return createUser(env, request);
@@ -907,7 +1067,8 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
   const room = await getRoom(env, code);
   const action = parts[2];
 
-  if ((!action || action === "state") && method === "GET") return state(env, request, room);
+  if ((!action || action === "state") && method === "GET") return state(env, request, room, ctx);
+  if (action === "playlists" && method === "POST") return makePlaylists(env, request, room, ctx);
   if (!action && method === "PATCH") return updateRoom(env, request, room);
   if (action === "join" && method === "POST") return join(env, request, room);
   if (action === "preview" && method === "POST") return preview(env, request, room);
@@ -923,14 +1084,15 @@ async function handleApi(request: Request, env: Env, url: URL): Promise<Response
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     try {
-      return await handleApi(request, env, url);
+      return await handleApi(request, env, url, ctx);
     } catch (err) {
       if (err instanceof HttpError) return json({ error: err.message, ...err.extra }, err.status);
       if (err instanceof LinkError) return json({ error: err.message }, 400);
+      if (err instanceof PlaylistError) return json({ error: err.message }, 400);
       console.error(err);
       return json({ error: "서버에서 문제가 생겼어요. 잠시 뒤 다시 해 주세요." }, 500);
     }

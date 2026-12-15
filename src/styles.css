@@ -304,3 +304,20 @@ button.danger:hover:not(:disabled) { background: rgba(243, 114, 127, 0.12); }
 .admin-items li { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0 0.25rem 0.5rem; border-radius: 4px; }
 .admin-items li:hover { background: var(--card); }
 .admin-items .grow { overflow: hidden; text-overflow: ellipsis; }
+
+/* 결과 플레이리스트 */
+.playlists { display: flex; flex-direction: column; gap: 0.75rem; }
+.playlist-rows { display: flex; flex-direction: column; gap: 0.5rem; }
+.playlist-row { background: var(--surface-2); border-radius: 6px; padding: 0.75rem 0.9rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.playlist-row details ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
+.playlist-row summary { cursor: pointer; color: var(--muted); }
+.playlist-make { display: flex; flex-direction: column; gap: 0.6rem; align-items: flex-start; }
+label.check { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-weight: 500; }
+label.check input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); margin: 0; }
+.redirect-uri { word-break: break-all; font-size: 0.8125rem; background: var(--surface-2); padding: 0.2rem 0.45rem; border-radius: 4px; }
+a.button { text-decoration: none; }
+a.button.primary { background: var(--accent); color: var(--accent-ink); }
+a.button.primary:hover { filter: brightness(1.08); }
+a.button.small { padding: 0.35rem 0.85rem; font-size: 0.8125rem; }
+.admin-room .redirect-uri { background: var(--surface); }
+.confirm-remove { gap: 0.35rem; flex-shrink: 0; }

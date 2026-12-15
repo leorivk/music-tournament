@@ -79,6 +79,45 @@ export interface RoomState {
   bracket: BracketData | null;
   /** 호스트가 '곡 다시 받기'를 할 수 있는지 */
   canReopen: boolean;
+  /** 끝난 방의 플레이리스트. 호스트가 만들기를 누른 것만 있다 */
+  playlists: PlaylistView[];
+  /** 호스트에게만: 서비스마다 지금 플레이리스트를 만들 수 있는지 */
+  playlistOptions: Record<PlaylistProvider, PlaylistAvailability> | null;
+}
+
+export type PlaylistProvider = "spotify" | "youtube";
+/** ready: 만들 수 있음, notConnected: 관리자 화면에서 계정 연결 전, notConfigured: Cloudflare 비밀값 없음 */
+export type PlaylistAvailability = "ready" | "notConnected" | "notConfigured";
+
+export interface PlaylistView {
+  provider: PlaylistProvider;
+  status: "working" | "done" | "failed";
+  url: string | null;
+  /** 넣을 곡 수 / 넣은 곡 수 */
+  total: number;
+  added: number;
+  /** 못 찾았거나 넣지 못한 곡 */
+  skipped: { title: string; reason: string }[];
+  /** 호스트에게만 */
+  error: string | null;
+  /** 만든 뒤 결과가 바뀌었다(결승 다시 고르기 등) */
+  stale: boolean;
+  /** 스포티파이: 공개 플레이리스트인지 */
+  isPublic: boolean;
+}
+
+/** 관리자 화면: 플레이리스트를 만들 계정 연결 상태 */
+export interface AdminConnection {
+  provider: PlaylistProvider;
+  /** Cloudflare 비밀값(클라이언트 ID·시크릿)이 들어가 있는지 */
+  configured: boolean;
+  connected: boolean;
+  account: string | null;
+  connectedAt: number | null;
+  /** 개발자 콘솔에 넣을 리디렉션 주소 */
+  redirectUri: string;
+  /** 넣어야 하는 비밀값 이름 */
+  secretNames: string[];
 }
 
 /** 처음에 한 번 넣는 내 정보 */

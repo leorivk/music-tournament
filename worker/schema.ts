@@ -37,6 +37,14 @@ const ALTERS = [
   "ALTER TABLE rooms ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",
   // 관리자 비밀번호를 연달아 틀린 기록(잠깐 잠그기용)
   "CREATE TABLE IF NOT EXISTS admin_failures (ip TEXT PRIMARY KEY, count INTEGER NOT NULL, first_at INTEGER NOT NULL)",
+  // 플레이리스트를 만들 스포티파이·유튜브 계정(관리자가 한 번 연결). 토큰은 화면에 보내지 않는다.
+  `CREATE TABLE IF NOT EXISTS oauth_accounts (provider TEXT PRIMARY KEY, refresh_token TEXT NOT NULL, access_token TEXT,
+    access_expires INTEGER, account_name TEXT, connected_at INTEGER NOT NULL)`,
+  "CREATE TABLE IF NOT EXISTS oauth_states (state TEXT PRIMARY KEY, provider TEXT NOT NULL, redirect_uri TEXT NOT NULL, created_at INTEGER NOT NULL)",
+  // 방마다, 서비스마다 플레이리스트 만들기 작업
+  `CREATE TABLE IF NOT EXISTS room_playlists (room_id TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL, result_key TEXT NOT NULL,
+    public INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, description TEXT NOT NULL, items TEXT NOT NULL, playlist_id TEXT, replace_id TEXT,
+    url TEXT, error TEXT, lease_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (room_id, provider))`,
 ];
 
 let ready: Promise<void> | null = null;
