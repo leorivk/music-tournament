@@ -218,7 +218,7 @@ function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number })
       )}
       <div className="band-text">
         <div className="band-eyebrow">{STATUS_LABEL[room.status]}</div>
-        <h1 className="band-title" title={room.title}>
+        <h1 className={`band-title${room.title.length > 12 ? " long" : ""}`} title={room.title}>
           {room.title}
         </h1>
         <p className="band-meta">
