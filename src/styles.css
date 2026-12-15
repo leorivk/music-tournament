@@ -234,6 +234,7 @@ button.left { align-self: flex-start; }
   background: var(--text); color: var(--bg); font-weight: 700; font-size: 0.95rem; box-shadow: var(--shadow-heavy);
 }
 .keys { text-align: center; color: var(--muted); font-size: 0.875rem; }
+.stage-keys { margin: 0; text-align: right; max-width: 60%; line-height: 1.8; }
 .stage .bracket-match { font-size: 0.9rem; }
 .stage .bracket-round { min-width: 190px; }
 kbd {

@@ -138,6 +138,11 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
     <section className={`stage${wide ? "" : " stage-narrow"}`}>
       <div className="row between">
         <div className="round-label">{round ? `${round.label} · ${round.done + 1}/${round.total}` : ""}</div>
+        {wide && (
+          <p className="keys stage-keys">
+            <kbd>1</kbd> <kbd>2</kbd> 처음부터 듣기 · <kbd>Space</kbd> 멈춤 · <kbd>←</kbd> <kbd>→</kbd> 고르기 · <kbd>Z</kbd> 되돌리기 · <kbd>F</kbd> 전체 화면
+          </p>
+        )}
         {!wide && (
           <div className="row">
             <button className="ghost" onClick={undo} disabled={busy}>
@@ -266,11 +271,6 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
         </div>
       )}
 
-      {wide && (
-        <p className="keys">
-          <kbd>1</kbd> <kbd>2</kbd> 처음부터 듣기 · <kbd>Space</kbd> 멈춤 · <kbd>←</kbd> <kbd>→</kbd> 고르기 · <kbd>Z</kbd> 되돌리기 · <kbd>F</kbd> 전체 화면
-        </p>
-      )}
     </section>
   );
 }
