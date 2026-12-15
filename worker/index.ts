@@ -408,8 +408,7 @@ async function addEntry(env: Env, request: Request, room: RoomRow): Promise<Resp
     if (String(err).includes("UNIQUE")) throw new HttpError(409, "이미 이 방에 있는 곡이에요. 다른 곡을 골라 주세요.");
     throw err;
   }
-  const row = await env.DB.prepare("SELECT * FROM entries WHERE id = ?").bind(id).first<EntryRow>();
-  return json(toSong(row!), 201);
+  return json(await buildState(env, request, room), 201);
 }
 
 async function getOwnEntry(env: Env, request: Request, room: RoomRow, entryId: string): Promise<EntryRow> {
@@ -426,13 +425,13 @@ async function updateEntry(env: Env, request: Request, room: RoomRow, entryId: s
   let start = e.platform === "youtube" ? clampInt(body.startSeconds, 0, 24 * 3600, e.start_seconds) : 0;
   if (e.duration_seconds && start >= e.duration_seconds) start = 0;
   await env.DB.prepare("UPDATE entries SET start_seconds = ? WHERE id = ?").bind(start, e.id).run();
-  return json(toSong({ ...e, start_seconds: start }));
+  return json(await buildState(env, request, room));
 }
 
 async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: string): Promise<Response> {
   const e = await getOwnEntry(env, request, room, entryId);
   await env.DB.prepare("DELETE FROM entries WHERE id = ?").bind(e.id).run();
-  return json({ ok: true });
+  return json(await buildState(env, request, room));
 }
 
 // ---------------------------------------------------------------- 상태 (방 화면 하나가 이것만 불러온다)
@@ -508,7 +507,17 @@ async function buildState(env: Env, request: Request, room: RoomRow): Promise<Ro
         reached[e.id] = best === -1 ? "추첨에서 빠짐" : best === lastRound ? "준우승" : labels[best];
       }
     }
-    bracket = { bracketSize: room.bracket_size, roundLabels: labels, matches, currentMatchId: current?.id ?? null, progress, champion, reached };
+    const last = matchRows.filter((m) => !m.is_bye && m.winner && m.decided_seq).sort((x, y) => (y.decided_seq ?? 0) - (x.decided_seq ?? 0))[0];
+    bracket = {
+      bracketSize: room.bracket_size,
+      roundLabels: labels,
+      matches,
+      currentMatchId: current?.id ?? null,
+      progress,
+      champion,
+      lastWinner: last?.winner ?? null,
+      reached,
+    };
   }
 
   const decided = matchRows.some((m) => !m.is_bye && m.winner);

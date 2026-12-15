@@ -62,6 +62,8 @@ export interface BracketData {
   /** 라운드별 진행 상황: 정해진 판 수 / 전체 판 수 (부전승 제외) */
   progress: { label: string; done: number; total: number }[];
   champion: string | null;
+  /** 가장 최근에 정해진 대결의 승자 곡 id (되돌리면 그 전 것) */
+  lastWinner: string | null;
   /** 끝난 뒤: 곡마다 어디까지 갔는지 (우승, 준우승, 8강 …) */
   reached: Record<string, string> | null;
 }

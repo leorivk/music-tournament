@@ -189,3 +189,50 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
 
   return <div ref={hostRef} className={`player player-${song.platform}`} style={height ? { height } : undefined} />;
 });
+
+/**
+ * 곡을 낼 때, 이 브라우저에서 유튜브 영상이 실제로 재생되는지 소리 없이 잠깐 틀어 본다.
+ * 퍼가기 막힘·지역 제한·삭제처럼 진행 화면에서 "Video unavailable"이 뜰 영상을 미리 잡는다.
+ * 재생되면 null, 막혔으면 안내 문구. 시간 안에 판단이 안 되면(자동 재생 차단 등) null로 넘긴다.
+ */
+export function checkYouTubePlayable(videoId: string, timeoutMs = 9000): Promise<string | null> {
+  return loadYouTube().then(
+    (YT) =>
+      new Promise<string | null>((resolve) => {
+        const mount = document.createElement("div");
+        Object.assign(mount.style, { position: "fixed", left: "-10000px", top: "0", width: "320px", height: "180px" });
+        document.body.appendChild(mount);
+        let player: any = null;
+        let done = false;
+        const finish = (result: string | null) => {
+          if (done) return;
+          done = true;
+          window.clearTimeout(timer);
+          try {
+            player?.destroy?.();
+          } catch {
+            /* 무시 */
+          }
+          mount.remove();
+          resolve(result);
+        };
+        const timer = window.setTimeout(() => finish(null), timeoutMs);
+        player = new YT.Player(mount, {
+          width: 320,
+          height: 180,
+          videoId,
+          playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0 },
+          events: {
+            onReady: (e: any) => {
+              e.target.mute?.();
+              e.target.playVideo?.();
+            },
+            onStateChange: (e: any) => {
+              if (e.data === YT.PlayerState.PLAYING) finish(null);
+            },
+            onError: (e: any) => finish(YT_ERRORS[e.data] ?? "이 영상은 재생되지 않아요."),
+          },
+        });
+      }),
+  );
+}

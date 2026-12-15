@@ -9,6 +9,11 @@ import { PlatformBadge } from "./SongCard";
 
 type Side = "a" | "b";
 
+export function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+}
+
 export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
   const b = state.bracket!;
   const songs = useMemo(() => Object.fromEntries((state.songs ?? []).map((s) => [s.id, s])), [state.songs]);
@@ -46,7 +51,8 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
       refs.a.current?.pause();
       refs.b.current?.pause();
       const title = pair[side]?.title;
-      if (await act(`/matches/${match.id}`, { side })) flash(`'${title}' 진출!`);
+      const next = await act(`/matches/${match.id}`, { side });
+      if (next) flash(`'${title}' ${next.room.status === "finished" ? "우승!" : "진출!"}`);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [match?.id, busy, act, flash, refs, pair.a?.id, pair.b?.id],
@@ -73,6 +79,7 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
         e.preventDefault();
         pick("b");
       } else if (k === "z") undo();
+      else if (k === "f") toggleFullscreen();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -96,7 +103,7 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
         <div className="versus">
           {(["a", "b"] as Side[]).map((side) => {
             const song = pair[side]!;
-            return (
+            const card = (
               <div key={side} className={`contender${active === side ? " active" : ""}${playing[side] ? " playing" : ""}`}>
                 <div className="contender-head">
                   <div className="contender-title" title={song.title}>
@@ -113,7 +120,7 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
                     ref={refs[side]}
                     song={song}
                     clipSeconds={state.room.clipSeconds}
-                    height={song.platform === "spotify" ? 352 : undefined}
+                    height={song.platform === "spotify" ? 152 : undefined}
                     onInfo={(info: PlayerInfo) => {
                       setPlaying((p) => ({ ...p, [side]: info.playing }));
                       if (info.playing) {
@@ -125,18 +132,22 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
                   />
                 </div>
                 {playerError[side] && <p className="error small">{playerError[side]} 그냥 다른 쪽을 고르거나 넘어가 주세요.</p>}
-                <div className="row">
-                  <button className="grow" onClick={() => playSide(side, false)}>
+                <div className="row contender-actions">
+                  <button className="big grow" onClick={() => playSide(side, false)}>
                     {playing[side] ? "멈춤" : "듣기"}
                   </button>
-                  <button className="primary grow" disabled={busy} onClick={() => pick(side)}>
+                  <button className="primary big grow" disabled={busy} onClick={() => pick(side)}>
                     이 곡!
                   </button>
                 </div>
               </div>
             );
+            return side === "a" ? (
+              [card, <div key="vs" className="vs" aria-hidden>VS</div>]
+            ) : (
+              card
+            );
           })}
-          <div className="vs">VS</div>
         </div>
       ) : (
         <p className="muted center">다음 대결을 준비하고 있어요.</p>
@@ -149,7 +160,7 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
       )}
 
       <p className="keys">
-        <kbd>1</kbd> <kbd>2</kbd> 듣기 · <kbd>Space</kbd> 멈춤 · <kbd>←</kbd> <kbd>→</kbd> 고르기 · <kbd>Z</kbd> 되돌리기
+        <kbd>1</kbd> <kbd>2</kbd> 듣기 · <kbd>Space</kbd> 멈춤 · <kbd>←</kbd> <kbd>→</kbd> 고르기 · <kbd>Z</kbd> 되돌리기 · <kbd>F</kbd> 전체 화면
       </p>
     </section>
   );

@@ -30,6 +30,8 @@ export function parseIsoDuration(value: string): number | null {
   return Number(m[1] ?? 0) * 86400 + Number(m[2] ?? 0) * 3600 + Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0);
 }
 
+const PLAY_REGION = "KR";
+
 export async function youtubeMeta(id: string, apiKey?: string): Promise<SongMeta> {
   if (apiKey) {
     const url = new URL("https://www.googleapis.com/youtube/v3/videos");
@@ -41,7 +43,7 @@ export async function youtubeMeta(id: string, apiKey?: string): Promise<SongMeta
       const data = (await res.json()) as {
         items?: {
           snippet: { title: string; channelTitle: string; thumbnails?: Record<string, { url: string }> };
-          contentDetails: { duration: string };
+          contentDetails: { duration: string; regionRestriction?: { allowed?: string[]; blocked?: string[] } };
           status: { embeddable: boolean; privacyStatus: string; uploadStatus?: string };
         }[];
       };
@@ -52,6 +54,11 @@ export async function youtubeMeta(id: string, apiKey?: string): Promise<SongMeta
       }
       if (!item.status.embeddable) {
         throw new LinkError("이 영상은 다른 사이트에서 재생할 수 없게 막혀 있어요. 공식 오디오나 다른 업로드 링크를 넣어 주세요.");
+      }
+      // 모임이 한국에서 열리니 한국에서 막힌 영상은 미리 거른다.
+      const rr = item.contentDetails.regionRestriction;
+      if (rr && ((rr.blocked ?? []).includes(PLAY_REGION) || (rr.allowed && !rr.allowed.includes(PLAY_REGION)))) {
+        throw new LinkError("한국에서는 재생이 막힌 영상이에요. 다른 업로드 링크를 넣어 주세요.");
       }
       const thumbs = item.snippet.thumbnails ?? {};
       return {

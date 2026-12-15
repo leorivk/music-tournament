@@ -4,9 +4,9 @@ import { api, ApiError, copyText, fmtTime, hostLink, parseTimeInput } from "../a
 import { Bracket } from "../components/Bracket";
 import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
-import { Stage } from "../components/Stage";
-import { SongPlayer } from "../players";
-import { Link } from "../router";
+import { Stage, toggleFullscreen } from "../components/Stage";
+import { checkYouTubePlayable, SongPlayer } from "../players";
+import { Link, navigate } from "../router";
 
 // 방 화면 하나로 끝까지 간다: 곡 모으기 → 곡 공개 → 토너먼트 → 결과.
 // 모두 같은 주소를 보고, 호스트에게만 진행 버튼이 보인다.
@@ -18,7 +18,8 @@ const STEPS: { status: RoomStatus; label: string }[] = [
   { status: "finished", label: "결과" },
 ];
 
-export type Act = (path: string, body?: unknown, method?: string) => Promise<boolean>;
+/** 서버 상태를 바꾸는 요청. 성공하면 바뀐 방 상태를, 실패하면 null을 돌려준다. */
+export type Act = (path: string, body?: unknown, method?: string) => Promise<RoomState | null>;
 
 export default function Room({ code }: { code: string }) {
   const [state, setState] = useState<RoomState | null>(null);
@@ -26,6 +27,7 @@ export default function Room({ code }: { code: string }) {
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
   const version = useRef(0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const flash = useCallback((msg: string) => {
     setToast(msg);
@@ -58,6 +60,12 @@ export default function Room({ code }: { code: string }) {
     };
   }, [load]);
 
+  // 내가 바꾼 결과를 바로 반영하고, 그 전에 떠난 폴링 응답은 버린다
+  const apply = useCallback((next: RoomState) => {
+    version.current++;
+    setState(next);
+  }, []);
+
   // 서버 상태를 바꾸는 요청. 응답이 방 전체 상태면 바로 반영한다.
   const act: Act = useCallback(
     async (path, body, method) => {
@@ -65,19 +73,43 @@ export default function Room({ code }: { code: string }) {
       setBusy(true);
       try {
         const res = await api<unknown>(`/rooms/${code}${path}`, { body: body ?? {}, method, room: code });
-        if (res && typeof res === "object" && "room" in res) setState(res as RoomState);
-        else await load();
-        return true;
+        if (res && typeof res === "object" && "room" in res) {
+          apply(res as RoomState);
+          return res as RoomState;
+        }
+        const v = ++version.current;
+        const next = await api<RoomState>(`/rooms/${code}/state`, { room: code });
+        if (v === version.current) setState(next);
+        return next;
       } catch (err) {
         flash((err as Error).message);
         await load();
-        return false;
+        return null;
       } finally {
         setBusy(false);
       }
     },
-    [code, load, flash],
+    [code, load, flash, apply],
   );
+
+  // 단계가 바뀌면 진행 메뉴를 접는다
+  const status = state?.room.status;
+  useEffect(() => setMenuOpen(false), [status]);
+
+  // 관전하는 사람에게도 방금 고른 곡을 알린다 (호스트는 진행 화면에서 따로 알림).
+  // 되돌리기로 줄어든 경우엔 알리지 않는다.
+  const lastWinner = state?.bracket?.lastWinner ?? null;
+  const decided = state?.bracket?.matches.filter((m) => m.winner).length ?? 0;
+  const seen = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!state || state.isHost) return;
+    const prev = seen.current;
+    seen.current = decided;
+    if (prev === undefined || decided <= prev || !lastWinner) return;
+    const title = state.songs?.find((x) => x.id === lastWinner)?.title;
+    if (title) flash(`'${title}' ${state.room.status === "finished" ? "우승!" : "진출!"}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [decided, lastWinner]);
 
   if (loadError) {
     return (
@@ -94,32 +126,50 @@ export default function Room({ code }: { code: string }) {
 
   const { room, isHost, me } = state;
   const stepIndex = STEPS.findIndex((s) => s.status === room.status);
-  const wide = room.status === "playing" && isHost;
+  // 호스트가 진행 중일 땐 TV에 띄우기 좋게 곡에만 집중하는 화면으로
+  const focus = room.status === "playing" && isHost;
+  const wide = focus || room.status === "finished";
 
   return (
-    <main className={`page${wide ? " wide" : " narrow"}`}>
-      <header className="room-head">
-        <div className="row between">
-          <Link href="/" className="brand">
+    <main className={`page${wide ? " wide" : " narrow"}${focus ? " focus" : ""}`}>
+      {focus ? (
+        <header className="focus-bar">
+          <Link href="/" className="back">
             방 목록
           </Link>
-          <ProfileBar />
-        </div>
-        <h1>{room.title}</h1>
-        <ol className="steps">
-          {STEPS.map((s, i) => (
-            <li key={s.status} className={i < stepIndex ? "done" : i === stepIndex ? "now" : ""}>
-              <span className="dot">{i + 1}</span>
-              {s.label}
-            </li>
-          ))}
-        </ol>
-      </header>
+          <span className="focus-title">{room.title}</span>
+          <div className="row">
+            <button className="ghost small" onClick={toggleFullscreen}>
+              전체 화면
+            </button>
+            <button className="ghost small" onClick={() => setMenuOpen((v) => !v)} aria-expanded={menuOpen}>
+              {menuOpen ? "메뉴 닫기" : "메뉴"}
+            </button>
+          </div>
+        </header>
+      ) : (
+        <header className="room-head">
+          <div className="row between">
+            <Link href="/" className="back">
+              방 목록
+            </Link>
+            <ProfileBar />
+          </div>
+          <h1>{room.title}</h1>
+          <ol className="steps" aria-label={`${STEPS.length}단계 중 ${stepIndex + 1}단계`}>
+            {STEPS.map((s, i) => (
+              <li key={s.status} className={i < stepIndex ? "done" : i === stepIndex ? "now" : ""} aria-current={i === stepIndex ? "step" : undefined}>
+                {s.label}
+              </li>
+            ))}
+          </ol>
+        </header>
+      )}
 
-      {isHost && <HostBar state={state} act={act} busy={busy} flash={flash} />}
+      {isHost && (!focus || menuOpen) && <HostBar state={state} act={act} busy={busy} flash={flash} />}
 
       {room.status === "collecting" &&
-        (me ? <MySongs state={state} act={act} code={code} flash={flash} reload={load} /> : <JoinCard act={act} busy={busy} />)}
+        (me ? <MySongs state={state} act={act} code={code} flash={flash} onAdded={apply} /> : <JoinCard act={act} busy={busy} />)}
 
       {room.status === "collecting" && <People state={state} />}
 
@@ -127,7 +177,7 @@ export default function Room({ code }: { code: string }) {
 
       {room.status === "playing" && state.bracket && (isHost ? <Stage state={state} act={act} busy={busy} flash={flash} /> : <Watch state={state} />)}
 
-      {room.status === "finished" && <Result state={state} />}
+      {room.status === "finished" && <Result state={state} act={act} busy={busy} flash={flash} />}
 
       {toast && <div className="toast">{toast}</div>}
     </main>
@@ -139,6 +189,8 @@ export default function Room({ code }: { code: string }) {
 function HostBar({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
   const { room } = state;
   const [open, setOpen] = useState(false);
+  // 다음 단계로 넘어가면 설정은 접어 둔다
+  useEffect(() => setOpen(false), [room.status]);
   const enough = room.entryCount >= 2;
 
   let main: React.ReactNode = null;
@@ -189,6 +241,7 @@ function HostBar({ state, act, busy, flash }: { state: RoomState; act: Act; busy
 
 function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
   const { room } = state;
+  const collecting = room.status === "collecting";
   const locked = room.status === "playing" || room.status === "finished";
   const patch = (body: Record<string, unknown>) => act("", body, "PATCH");
   return (
@@ -198,6 +251,7 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
         <span>누가 낸 곡인지 같이 보여 주기</span>
       </label>
       <div className="row wrap">
+        {collecting && (
         <label>
           한 사람당
           <select value={room.perPerson} disabled={busy} onChange={(e) => patch({ perPerson: Number(e.target.value) })}>
@@ -208,6 +262,7 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
             ))}
           </select>
         </label>
+        )}
         <label>
           곡당 듣는 시간
           <select value={room.clipSeconds} disabled={busy} onChange={(e) => patch({ clipSeconds: Number(e.target.value) })}>
@@ -219,9 +274,10 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
             <option value={0}>끝까지</option>
           </select>
         </label>
+        {!locked && (
         <label>
           최대
-          <select value={room.maxSize} disabled={busy || locked} onChange={(e) => patch({ maxSize: Number(e.target.value) })}>
+          <select value={room.maxSize} disabled={busy} onChange={(e) => patch({ maxSize: Number(e.target.value) })}>
             {[8, 16, 32].map((n) => (
               <option key={n} value={n}>
                 {n}강
@@ -229,9 +285,10 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
             ))}
           </select>
         </label>
+        )}
       </div>
       <p className="hint">
-        곡이 최대보다 많으면 한 사람당 최소 한 곡은 남기고 무작위로 줄여요.{" "}
+        {!locked && "곡이 최대보다 많으면 한 사람당 최소 한 곡은 남기고 무작위로 줄여요. "}
         <button className="link" onClick={async () => (await copyText(hostLink(room.code))) && flash("호스트 링크를 복사했어요")}>
           다른 기기에서 진행하려면 호스트 링크 복사
         </button>
@@ -254,7 +311,7 @@ function JoinCard({ act, busy }: { act: Act; busy: boolean }) {
   );
 }
 
-function MySongs({ state, act, code, flash, reload }: { state: RoomState; act: Act; code: string; flash: (m: string) => void; reload: () => void }) {
+function MySongs({ state, act, code, flash, onAdded }: { state: RoomState; act: Act; code: string; flash: (m: string) => void; onAdded: (s: RoomState) => void }) {
   const me = state.me!;
   const left = state.room.perPerson - me.entries.length;
   return (
@@ -267,13 +324,13 @@ function MySongs({ state, act, code, flash, reload }: { state: RoomState; act: A
       </div>
       {me.entries.map((s) => (
         <SongCard key={s.id} song={s}>
-          <button className="ghost small" onClick={() => act(`/entries/${s.id}`, undefined, "DELETE")}>
+          <button className="ghost" onClick={() => act(`/entries/${s.id}`, undefined, "DELETE")}>
             빼기
           </button>
         </SongCard>
       ))}
       {left > 0 ? (
-        <AddSong code={code} onAdded={reload} flash={flash} />
+        <AddSong code={code} onAdded={onAdded} flash={flash} />
       ) : (
         <p className="muted small">다 냈어요. 호스트가 공개하기 전까지는 바꿀 수 있어요.</p>
       )}
@@ -281,11 +338,13 @@ function MySongs({ state, act, code, flash, reload }: { state: RoomState; act: A
   );
 }
 
-function AddSong({ code, onAdded, flash }: { code: string; onAdded: () => void; flash: (m: string) => void }) {
+function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: RoomState) => void; flash: (m: string) => void }) {
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState<LinkPreview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  // 유튜브 영상이 이 브라우저에서 실제로 재생되는지 미리 틀어 본 결과
+  const [playCheck, setPlayCheck] = useState<"idle" | "checking" | "ok" | "blocked">("idle");
   const [busy, setBusy] = useState(false);
   const [startText, setStartText] = useState("");
   const [showStart, setShowStart] = useState(false);
@@ -296,6 +355,7 @@ function AddSong({ code, onAdded, flash }: { code: string; onAdded: () => void; 
     setPreview(null);
     setError("");
     setConfirmed(false);
+    setPlayCheck("idle");
     const v = url.trim();
     if (!v) return;
     let cancelled = false;
@@ -306,6 +366,15 @@ function AddSong({ code, onAdded, flash }: { code: string; onAdded: () => void; 
         if (cancelled) return;
         setPreview(p);
         setStartText(p.startSeconds ? fmtTime(p.startSeconds) : "");
+        if (p.platform === "youtube") {
+          setPlayCheck("checking");
+          const problem = await checkYouTubePlayable(p.externalId);
+          if (cancelled) return;
+          if (problem) {
+            setPlayCheck("blocked");
+            setError(`${problem} 진행 화면에서 안 나오니 다른 업로드 링크를 넣어 주세요.`);
+          } else setPlayCheck("ok");
+        }
       } catch (err) {
         if (!cancelled) setError((err as Error).message);
       } finally {
@@ -324,14 +393,15 @@ function AddSong({ code, onAdded, flash }: { code: string; onAdded: () => void; 
     if (start === null) return setError("시작 시간은 1:30처럼 넣어 주세요.");
     setBusy(true);
     try {
-      await api<Song>(`/rooms/${code}/entries`, {
+      const next = await api<RoomState>(`/rooms/${code}/entries`, {
         body: { url: url.trim(), startSeconds: preview.platform === "youtube" ? start : 0, confirmed },
         part: code,
+        room: code,
       });
       setUrl("");
       setShowStart(false);
       flash("곡을 냈어요");
-      onAdded();
+      if (next && typeof next === "object" && "room" in next) onAdded(next);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -342,6 +412,7 @@ function AddSong({ code, onAdded, flash }: { code: string; onAdded: () => void; 
   const song: Song | null = preview
     ? { id: "preview", ...preview, startSeconds: parseTimeInput(startText) ?? preview.startSeconds }
     : null;
+  const blocked = playCheck === "blocked";
 
   return (
     <div className="add-song stack">
@@ -352,7 +423,7 @@ function AddSong({ code, onAdded, flash }: { code: string; onAdded: () => void; 
         inputMode="url"
         autoComplete="off"
       />
-      {loading && <p className="muted small">곡 정보를 불러오는 중…</p>}
+      {loading && <p className="muted small">{playCheck === "checking" ? "이 영상이 재생되는지 확인하는 중…" : "곡 정보를 불러오는 중…"}</p>}
       {error && <p className="error">{error}</p>}
       {song && preview && (
         <div className="preview stack">
@@ -363,6 +434,7 @@ function AddSong({ code, onAdded, flash }: { code: string; onAdded: () => void; 
             </p>
           ))}
           {preview.platform === "youtube" &&
+            !blocked &&
             (showStart ? (
               <label className="row small">
                 여기서부터 틀기
@@ -373,14 +445,18 @@ function AddSong({ code, onAdded, flash }: { code: string; onAdded: () => void; 
                 하이라이트부터 틀고 싶다면 시작 시간 정하기
               </button>
             ))}
-          {preview.needsConfirm && (
+          {preview.needsConfirm && !blocked && (
             <label className="switch small">
               <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
               <span>{preview.needsConfirm}</span>
             </label>
           )}
-          <button className="primary" disabled={busy || (!!preview.needsConfirm && !confirmed)} onClick={add}>
-            이 곡 내기
+          <button
+            className="primary"
+            disabled={busy || blocked || playCheck === "checking" || (!!preview.needsConfirm && !confirmed)}
+            onClick={add}
+          >
+            {playCheck === "checking" ? "재생 확인 중…" : "이 곡 내기"}
           </button>
         </div>
       )}
@@ -432,10 +508,16 @@ function Watch({ state }: { state: RoomState }) {
   const b = state.bracket!;
   const match = b.matches.find((m) => m.id === b.currentMatchId);
   const round = match ? b.progress[match.round] : null;
+  const last = b.lastWinner ? songs[b.lastWinner] : null;
   return (
     <>
-      <section className="card">
-        <div className="eyebrow center">{round ? `${round.label} · ${round.done + 1}/${round.total}` : ""}</div>
+      <section className="card watch">
+        <div className="watch-round">{round ? `${round.label} · ${round.done + 1}/${round.total}` : ""}</div>
+        {last && (
+          <p className="last-winner">
+            방금 <strong>{last.title}</strong> 진출!
+          </p>
+        )}
         {match?.a && match.b ? (
           <div className="watch-vs">
             <SongCard song={songs[match.a]} />
@@ -455,7 +537,7 @@ function Watch({ state }: { state: RoomState }) {
   );
 }
 
-function Result({ state }: { state: RoomState }) {
+function Result({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
   const songs = useSongMap(state);
   const b = state.bracket;
   const champion = b?.champion ? songs[b.champion] : null;
@@ -463,36 +545,74 @@ function Result({ state }: { state: RoomState }) {
   const ranked = [...(state.songs ?? [])].sort(
     (x, y) => order.indexOf(b?.reached?.[x.id] ?? "") - order.indexOf(b?.reached?.[y.id] ?? ""),
   );
+
+  const redoFinal = useCallback(async () => {
+    if (await act("/undo")) flash("결승을 다시 골라요");
+  }, [act, flash]);
+
+  // 호스트는 Z 키로도 결승을 되돌릴 수 있다
+  useEffect(() => {
+    if (!state.isHost) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.toLowerCase() === "z") redoFinal();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [state.isHost, redoFinal]);
+
   return (
     <>
       {champion && (
         <section className="card champion">
-          <div className="eyebrow">우승</div>
-          <h2>{champion.title}</h2>
-          {champion.artist && <p className="muted">{champion.artist}</p>}
-          {champion.submitter && <p className="submitter big">{champion.submitter} 님의 곡</p>}
-          {state.isHost && (
-            <div className={`champion-player ${champion.platform}`}>
-              <SongPlayer song={champion} clipSeconds={0} height={champion.platform === "spotify" ? 152 : undefined} />
+          <div className={`champion-body${state.isHost ? " with-player" : ""}`}>
+            <div className="champion-info">
+              <div className="champion-eyebrow">우승</div>
+              <h2>{champion.title}</h2>
+              {champion.artist && <p className="champion-artist">{champion.artist}</p>}
+              {champion.submitter && <p className="submitter big">{champion.submitter} 님의 곡</p>}
+              <div className="row wrap champion-actions">
+                {state.isHost && (
+                  <button disabled={busy} onClick={redoFinal}>
+                    결승 다시 고르기
+                  </button>
+                )}
+                <button className="primary" onClick={() => navigate("/")}>
+                  새 방 만들기
+                </button>
+              </div>
+              {state.isHost && (
+                <p className="keys left-text">
+                  <kbd>Z</kbd> 결승 다시 고르기
+                </p>
+              )}
             </div>
-          )}
+            {state.isHost && (
+              <div className={`champion-player ${champion.platform}`}>
+                <SongPlayer song={champion} clipSeconds={0} height={champion.platform === "spotify" ? 152 : undefined} />
+              </div>
+            )}
+          </div>
         </section>
       )}
-      <section className="card">
-        <h3>전체 순위</h3>
-        <div className="song-list">
-          {ranked.map((s) => (
-            <SongCard key={s.id} song={s} tag={b?.reached?.[s.id]} />
-          ))}
-        </div>
-        {!state.room.showSubmitters && state.isHost && <p className="hint">누가 낸 곡인지 보여 주려면 위 설정에서 켜 주세요.</p>}
-      </section>
-      {b && (
-        <details className="card">
-          <summary>대진표</summary>
-          <Bracket data={b} songs={songs} />
-        </details>
-      )}
+      <div className="result-grid">
+        <section className="card">
+          <h3>전체 순위</h3>
+          <div className="song-list">
+            {ranked.map((s) => (
+              <SongCard key={s.id} song={s} tag={b?.reached?.[s.id]} />
+            ))}
+          </div>
+          {!state.room.showSubmitters && state.isHost && <p className="hint">누가 낸 곡인지 보여 주려면 위 설정에서 켜 주세요.</p>}
+        </section>
+        {b && (
+          <section className="card">
+            <h3>대진표</h3>
+            <Bracket data={b} songs={songs} />
+          </section>
+        )}
+      </div>
     </>
   );
 }

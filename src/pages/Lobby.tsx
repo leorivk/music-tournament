@@ -82,8 +82,7 @@ export default function Lobby() {
                     {r.isHost ? <span className="pill">내 방</span> : r.joined ? <span className="pill">참가 중</span> : null}
                   </div>
                   <div className="muted small">
-                    {r.hostName ? `${r.hostName} · ` : ""}
-                    {r.participantCount}명 · 곡 {r.entryCount}개
+                    {r.hostName ? `${r.hostName} 님의 방` : "만든 사람 정보 없음"} · {r.participantCount}명 · 곡 {r.entryCount}개
                   </div>
                 </div>
                 <span className={`status status-${r.status}`}>{STATUS[r.status]}</span>
