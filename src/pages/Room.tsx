@@ -868,7 +868,7 @@ function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: 
           className={`champion-player winner-player ${champion.platform}`}
           style={champion.thumbnail ? ({ "--art": `url("${fillThumb(champion.thumbnail)}")` } as React.CSSProperties) : undefined}
         >
-          <SongPlayer song={champion} clipSeconds={0} height={champion.platform === "spotify" ? 232 : undefined} />
+          <SongPlayer song={champion} clipSeconds={0} height={champion.platform === "spotify" ? 352 : undefined} />
         </div>
         <div className="band-text">
           <div className="winner-eyebrow">
