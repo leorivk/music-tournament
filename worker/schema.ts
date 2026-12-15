@@ -6,10 +6,10 @@ const STATEMENTS = [
     id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, title TEXT NOT NULL, host_token TEXT NOT NULL,
     per_person INTEGER NOT NULL DEFAULT 2, max_size INTEGER NOT NULL DEFAULT 16, clip_seconds INTEGER NOT NULL DEFAULT 30,
     status TEXT NOT NULL DEFAULT 'collecting', seed INTEGER, bracket_size INTEGER, created_at INTEGER NOT NULL,
-    show_submitters INTEGER NOT NULL DEFAULT 0)`,
+    show_submitters INTEGER NOT NULL DEFAULT 0, host_user_id TEXT)`,
   `CREATE TABLE IF NOT EXISTS participants (
     id TEXT PRIMARY KEY, room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, nickname TEXT NOT NULL,
-    token TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (room_id, nickname))`,
+    token TEXT NOT NULL, created_at INTEGER NOT NULL, user_id TEXT, UNIQUE (room_id, nickname))`,
   `CREATE TABLE IF NOT EXISTS entries (
     id TEXT PRIMARY KEY, room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
     participant_id TEXT NOT NULL REFERENCES participants(id) ON DELETE CASCADE, platform TEXT NOT NULL,
@@ -19,12 +19,21 @@ const STATEMENTS = [
     id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
     round INTEGER NOT NULL, idx INTEGER NOT NULL, entry_a TEXT, entry_b TEXT, winner TEXT,
     is_bye INTEGER NOT NULL DEFAULT 0, decided_seq INTEGER, decided_at INTEGER, UNIQUE (room_id, round, idx))`,
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, real_name TEXT NOT NULL, nickname TEXT NOT NULL, created_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_entries_room ON entries(room_id)`,
   `CREATE INDEX IF NOT EXISTS idx_participants_room ON participants(room_id)`,
   `CREATE INDEX IF NOT EXISTS idx_matches_room ON matches(room_id)`,
 ];
 
-const ALTERS = ["ALTER TABLE rooms ADD COLUMN show_submitters INTEGER NOT NULL DEFAULT 0"];
+// 예전 버전으로 만든 DB에 없는 열들. 이미 있으면 오류가 나니 무시한다.
+const ALTERS = [
+  "ALTER TABLE rooms ADD COLUMN show_submitters INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE rooms ADD COLUMN host_user_id TEXT",
+  "ALTER TABLE participants ADD COLUMN user_id TEXT",
+  "CREATE INDEX IF NOT EXISTS idx_participants_user ON participants(room_id, user_id)",
+  "CREATE INDEX IF NOT EXISTS idx_rooms_created ON rooms(created_at)",
+];
 
 let ready: Promise<void> | null = null;
 
@@ -33,8 +42,7 @@ export function ensureSchema(db: D1Database): Promise<void> {
     ready = db
       .batch(STATEMENTS.map((s) => db.prepare(s)))
       .then(async () => {
-        // 첫 버전으로 만든 DB에는 이 열이 없어서 추가한다(이미 있으면 오류가 나니 무시).
-        for (const alter of ALTERS) {
+                for (const alter of ALTERS) {
           try {
             await db.prepare(alter).run();
           } catch {

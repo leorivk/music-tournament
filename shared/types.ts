@@ -71,10 +71,30 @@ export interface RoomState {
   room: RoomInfo;
   isHost: boolean;
   me: { nickname: string; entries: Song[] } | null;
-  participants: { nickname: string; count: number }[];
+  participants: { nickname: string; realName: string | null; count: number }[];
   /** 공개된 뒤에만 채워진다 */
   songs: Song[] | null;
   bracket: BracketData | null;
   /** 호스트가 '곡 다시 받기'를 할 수 있는지 */
   canReopen: boolean;
+}
+
+/** 처음에 한 번 넣는 내 정보 */
+export interface Profile {
+  token: string;
+  realName: string;
+  nickname: string;
+}
+
+/** 방 목록 한 줄 */
+export interface RoomSummary {
+  code: string;
+  title: string;
+  status: RoomStatus;
+  hostName: string | null;
+  participantCount: number;
+  entryCount: number;
+  joined: boolean;
+  isHost: boolean;
+  createdAt: number;
 }

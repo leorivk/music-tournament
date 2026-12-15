@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LinkPreview, RoomState, RoomStatus, Song } from "../../shared/types";
-import { api, ApiError, copyText, fmtTime, hostLink, inviteLink, parseTimeInput, tokens } from "../api";
+import { api, ApiError, copyText, fmtTime, hostLink, parseTimeInput } from "../api";
 import { Bracket } from "../components/Bracket";
+import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
 import { Stage } from "../components/Stage";
 import { SongPlayer } from "../players";
@@ -100,11 +101,9 @@ export default function Room({ code }: { code: string }) {
       <header className="room-head">
         <div className="row between">
           <Link href="/" className="brand">
-            🏆 곡드컵
+            ← 방 목록
           </Link>
-          <button className="ghost small" onClick={async () => (await copyText(inviteLink(code))) && flash("초대 링크를 복사했어요")}>
-            코드 {room.code} · 링크 복사
-          </button>
+          <ProfileBar />
         </div>
         <h1>{room.title}</h1>
         <ol className="steps">
@@ -120,7 +119,7 @@ export default function Room({ code }: { code: string }) {
       {isHost && <HostBar state={state} act={act} busy={busy} flash={flash} />}
 
       {room.status === "collecting" &&
-        (me ? <MySongs state={state} act={act} code={code} flash={flash} reload={load} /> : <JoinForm code={code} onJoined={load} />)}
+        (me ? <MySongs state={state} act={act} code={code} flash={flash} reload={load} /> : <JoinCard act={act} busy={busy} />)}
 
       {room.status === "collecting" && <People state={state} />}
 
@@ -243,37 +242,15 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
 
 // ---------------------------------------------------------------- 입장, 내 곡
 
-function JoinForm({ code, onJoined }: { code: string; onJoined: () => void }) {
-  const [name, setName] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const res = await api<{ nickname: string; token: string }>(`/rooms/${code}/join`, {
-        body: { nickname: name, token: tokens.part(code) },
-      });
-      tokens.setPart(code, res.token);
-      onJoined();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+function JoinCard({ act, busy }: { act: Act; busy: boolean }) {
   return (
-    <form className="card stack" onSubmit={submit}>
-      <h2>닉네임을 넣고 들어가요</h2>
-      <div className="row">
-        <input className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="닉네임" maxLength={20} autoFocus />
-        <button className="primary" disabled={busy || !name.trim()}>
-          입장
-        </button>
-      </div>
-      {error && <p className="error">{error}</p>}
-    </form>
+    <section className="card stack center">
+      <h2>이 방에 참가할까요?</h2>
+      <p className="muted small">참가하면 곡을 낼 수 있어요.</p>
+      <button className="primary big" disabled={busy} onClick={() => act("/join")}>
+        참가하기
+      </button>
+    </section>
   );
 }
 
@@ -422,6 +399,7 @@ function People({ state }: { state: RoomState }) {
         {state.participants.map((p) => (
           <li key={p.nickname} className={p.count >= state.room.perPerson ? "full" : ""}>
             {p.nickname}
+            {p.realName && <span className="real">{p.realName}</span>}
             <span className="count">{p.count}</span>
           </li>
         ))}

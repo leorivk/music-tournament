@@ -1,12 +1,14 @@
 import { useEffect } from "react";
-import { tokens } from "./api";
+import { tokens, useProfile } from "./api";
 import { Link, navigate, usePath } from "./router";
-import Home from "./pages/Home";
+import Lobby from "./pages/Lobby";
 import Room from "./pages/Room";
+import Welcome from "./pages/Welcome";
 
-// 화면은 두 개뿐: 처음 화면과 방 화면.
+// 처음엔 본명·닉네임을 한 번 받고, 그다음 방 목록 → 방.
 export default function App() {
   const path = usePath();
+  const profile = useProfile();
   const host = path.match(/^\/h\/([A-Za-z0-9]+)/);
   const room = path.match(/^\/r\/([A-Za-z0-9]+)/);
 
@@ -20,13 +22,14 @@ export default function App() {
   }, [host?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (host) return null;
+  if (!profile) return <Welcome />;
   if (room) return <Room code={room[1].toUpperCase()} />;
-  if (path === "/" || path === "") return <Home />;
+  if (path === "/" || path === "") return <Lobby />;
   return (
-    <main className="page narrow">
+    <main className="page">
       <h1>페이지를 찾지 못했어요</h1>
       <p>
-        <Link href="/">처음으로</Link>
+        <Link href="/">방 목록으로</Link>
       </p>
     </main>
   );

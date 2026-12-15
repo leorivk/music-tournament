@@ -1,4 +1,6 @@
 // 서버 API 호출과 기기에 저장하는 토큰
+import { useEffect, useState } from "react";
+import type { Profile } from "../shared/types";
 
 export class ApiError extends Error {
   constructor(
@@ -21,6 +23,39 @@ export const tokens = {
   clearPart: (code: string) => localStorage.removeItem(partKey(code)),
 };
 
+// 내 정보(본명·닉네임)는 이 기기에 저장해 두고 모든 요청에 붙인다.
+const PROFILE_KEY = "mt:user";
+const PROFILE_EVENT = "mt:profile";
+
+export function getProfile(): Profile | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? "null") as Profile | null;
+    return v && v.token ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setProfile(p: Profile | null) {
+  if (p) localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+  else localStorage.removeItem(PROFILE_KEY);
+  window.dispatchEvent(new Event(PROFILE_EVENT));
+}
+
+export function useProfile(): Profile | null {
+  const [p, setP] = useState(getProfile);
+  useEffect(() => {
+    const on = () => setP(getProfile());
+    window.addEventListener(PROFILE_EVENT, on);
+    window.addEventListener("storage", on);
+    return () => {
+      window.removeEventListener(PROFILE_EVENT, on);
+      window.removeEventListener("storage", on);
+    };
+  }, []);
+  return p;
+}
+
 interface Options {
   method?: string;
   body?: unknown;
@@ -34,6 +69,8 @@ interface Options {
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   const headers: Record<string, string> = {};
+  const profile = getProfile();
+  if (profile) headers["x-user-token"] = profile.token;
   if (opts.body !== undefined) headers["content-type"] = "application/json";
   if (opts.host) headers["x-host-token"] = tokens.host(opts.host) ?? "";
   if (opts.part) headers["x-participant-token"] = tokens.part(opts.part) ?? "";
@@ -54,6 +91,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
     throw new ApiError(0, "인터넷 연결을 확인해 주세요.");
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 401 && profile && String(data.error ?? "").includes("본명")) setProfile(null); // 서버에 없는 정보면 다시 받는다
   if (!res.ok) throw new ApiError(res.status, String(data.error ?? "문제가 생겼어요."), data);
   return data as T;
 }
