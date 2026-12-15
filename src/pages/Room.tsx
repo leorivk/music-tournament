@@ -843,24 +843,9 @@ function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: 
   const summary = rooms?.find((r) => r.code === room.code);
   const champion = state.bracket?.champion ? songs[state.bracket.champion] : null;
 
-  const redoFinal = useCallback(async () => {
-    if (await act("/undo")) flash("결승을 다시 골라요");
-  }, [act, flash]);
-
   const revealSubmitters = useCallback(async () => {
     if (await act("", { showSubmitters: true }, "PATCH")) flash("누가 낸 곡인지 공개했어요");
   }, [act, flash]);
-
-  // 호스트는 Z 키로도 결승을 되돌릴 수 있다(창이 열려 있거나 글을 쓰는 중엔 쉰다)
-  useEffect(() => {
-    if (!state.isHost) return;
-    function onKey(e: KeyboardEvent) {
-      if (ignoreShortcut(e)) return;
-      if (e.key.toLowerCase() === "z") redoFinal();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [state.isHost, redoFinal]);
 
   if (!champion) return null;
   const canReveal = state.isHost && !room.showSubmitters;
@@ -901,21 +886,11 @@ function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: 
           ) : (
             !state.isHost && <p className="winner-note">누가 낸 곡인지는 호스트가 공개하면 보여요.</p>
           )}
-          {state.isHost && (
+          {canReveal && (
             <div className="row wrap champion-actions">
-              {canReveal && (
-                <button className="primary" disabled={busy} onClick={revealSubmitters}>
-                  누가 냈는지 공개하기
-                </button>
-              )}
-              <button disabled={busy} onClick={redoFinal}>
-                결승 다시 고르기
+              <button className="primary" disabled={busy} onClick={revealSubmitters}>
+                누가 냈는지 공개하기
               </button>
-              {wide && (
-                <span className="keys">
-                  <kbd>Z</kbd> 결승 다시 고르기
-                </span>
-              )}
             </div>
           )}
           <p className="band-meta winner-meta">
