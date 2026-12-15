@@ -10,6 +10,7 @@ export function ProfileBar() {
   const [nickname, setNickname] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   if (!profile) return null;
 
   async function save(e: React.FormEvent) {
@@ -17,8 +18,13 @@ export function ProfileBar() {
     setBusy(true);
     setError("");
     try {
-      setProfile(await api<Profile>("/users/me", { body: { realName, nickname }, method: "PATCH" }));
-      setOpen(false);
+      const res = await api<Profile & { keptIn?: string[] }>("/users/me", { body: { realName, nickname }, method: "PATCH" });
+      const { keptIn, ...next } = res;
+      setProfile(next);
+      if (keptIn?.length) {
+        // 같은 닉네임이 이미 있는 방에서는 예전 닉네임이 그대로 남는다
+        setNotice(`${keptIn.map((t) => `'${t}'`).join(", ")} 방에는 같은 닉네임이 있어서 그 방에서는 예전 닉네임 그대로예요.`);
+      } else setOpen(false);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -34,6 +40,7 @@ export function ProfileBar() {
           setRealName(profile.realName);
           setNickname(profile.nickname);
           setError("");
+          setNotice("");
           setOpen((v) => !v);
         }}
       >
@@ -50,6 +57,8 @@ export function ProfileBar() {
             <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={20} />
           </label>
           {error && <p className="error">{error}</p>}
+          {notice && <p className="warn small">{notice}</p>}
+          <p className="hint">본명은 내가 들어간 방을 만든 사람에게만 보여요.</p>
           <div className="row">
             <button type="button" className="grow" onClick={() => setOpen(false)}>
               닫기

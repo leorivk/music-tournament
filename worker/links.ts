@@ -67,6 +67,15 @@ export function parseLink(input: string): ParsedLink {
     if (parts[0] === "watch") id = url.searchParams.get("v");
     else if (["shorts", "embed", "live", "v"].includes(parts[0] ?? "")) id = parts[1] ?? null;
     else if (parts[0] === "playlist") return { kind: "error", message: MSG.playlist };
+    // 유튜브 뮤직의 앨범·재생목록·아티스트 페이지
+    else if (parts[0] === "browse") {
+      const target = parts[1] ?? "";
+      if (target.startsWith("MPREb")) return { kind: "error", message: MSG.album };
+      if (target.startsWith("VL")) return { kind: "error", message: MSG.playlist };
+      if (target.startsWith("UC")) return { kind: "error", message: MSG.artist };
+      return { kind: "error", message: MSG.badYoutube };
+    } else if (parts[0] === "channel" || parts[0] === "c" || parts[0] === "user" || (parts[0] ?? "").startsWith("@"))
+      return { kind: "error", message: MSG.artist };
     // watch?v=...&list=... 처럼 재생목록 안의 영상 링크는 그 영상 하나로 받는다.
     if (!id) {
       if (url.searchParams.get("list")) return { kind: "error", message: MSG.playlist };

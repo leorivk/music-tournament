@@ -31,11 +31,23 @@ function json(data: unknown, status = 200): Response {
 }
 
 async function readBody<T>(request: Request): Promise<Partial<T>> {
+  const text = await request.text();
+  if (!text.trim()) return {};
+  let data: unknown;
   try {
-    return (await request.json()) as Partial<T>;
+    data = JSON.parse(text);
   } catch {
-    return {};
+    throw new HttpError(400, "요청 형식이 잘못됐어요. 페이지를 새로 고친 뒤 다시 해 주세요.");
   }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new HttpError(400, "요청 형식이 잘못됐어요. 페이지를 새로 고친 뒤 다시 해 주세요.");
+  }
+  return data as Partial<T>;
+}
+
+/** 이모지 같은 글자가 반으로 잘리지 않게 글자 단위로 자른다 */
+function cutChars(value: string, max: number): string {
+  return Array.from(value).slice(0, max).join("");
 }
 
 function randomToken(bytes = 24): string {
@@ -130,7 +142,7 @@ function toSong(e: EntryRow, submitter?: string): Song {
 
 async function getRoom(env: Env, code: string): Promise<RoomRow> {
   const room = await env.DB.prepare("SELECT * FROM rooms WHERE code = ?").bind(code.toUpperCase()).first<RoomRow>();
-  if (!room) throw new HttpError(404, "방을 찾지 못했어요. 초대 링크나 코드를 다시 확인해 주세요.");
+  if (!room) throw new HttpError(404, "방을 찾지 못했어요. 방 목록에서 다시 골라 주세요.");
   return room;
 }
 
@@ -178,7 +190,7 @@ function requireCollecting(room: RoomRow): void {
 }
 
 function cleanName(value: unknown): string {
-  return String(value ?? "").trim().replace(/\s+/g, " ").slice(0, 20);
+  return cutChars(String(value ?? "").trim().replace(/\s+/g, " "), 20).trim();
 }
 
 // ---------------------------------------------------------------- 내 정보
@@ -209,7 +221,14 @@ async function updateUser(env: Env, request: Request): Promise<Response> {
     // 들어가 있는 방의 닉네임도 같이 바꾼다(그 방에 같은 닉네임이 있으면 그 방만 그대로 둔다)
     env.DB.prepare("UPDATE OR IGNORE participants SET nickname = ? WHERE user_id = ?").bind(nickname, user.id),
   ]);
-  return json(toProfile({ ...user, real_name: realName, nickname }));
+  // 같은 닉네임이 이미 있어 이름이 그대로 남은 방을 알려 준다
+  const kept = await env.DB.prepare(
+    "SELECT r.title FROM participants p JOIN rooms r ON r.id = p.room_id WHERE p.user_id = ? AND p.nickname != ? AND r.status != 'finished'",
+  )
+    .bind(user.id, nickname)
+    .all<{ title: string }>();
+  const keptIn = (kept.results ?? []).map((r) => r.title);
+  return json({ ...toProfile({ ...user, real_name: realName, nickname }), keptIn });
 }
 
 async function me(env: Env, request: Request): Promise<Response> {
@@ -266,7 +285,7 @@ async function insertParticipant(env: Env, roomId: string, user: UserRow): Promi
 async function createRoom(env: Env, request: Request): Promise<Response> {
   const user = await requireUser(env, request);
   const body = await readBody<{ title: string }>(request);
-  const title = String(body.title ?? "").trim().slice(0, 60) || `${user.nickname}의 곡드컵`;
+  const title = cutChars(String(body.title ?? "").trim(), 60).trim() || `${user.nickname}의 곡드컵`;
   const hostToken = randomToken();
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode();
@@ -292,7 +311,7 @@ async function updateRoom(env: Env, request: Request, room: RoomRow): Promise<Re
   await requireHost(env, request, room);
   const body = await readBody<{ title: string; perPerson: number; clipSeconds: number; maxSize: number; showSubmitters: boolean }>(request);
   const next = { ...room };
-  if (body.title !== undefined) next.title = String(body.title).trim().slice(0, 60) || room.title;
+  if (body.title !== undefined) next.title = cutChars(String(body.title).trim(), 60).trim() || room.title;
   if (body.perPerson !== undefined) next.per_person = clampInt(body.perPerson, 1, 5, room.per_person);
   if (body.clipSeconds !== undefined && CLIPS.includes(Number(body.clipSeconds))) next.clip_seconds = Number(body.clipSeconds);
   if (body.maxSize !== undefined && SIZES.includes(Number(body.maxSize)) && room.status !== "playing" && room.status !== "finished")
@@ -399,12 +418,22 @@ async function addEntry(env: Env, request: Request, room: RoomRow): Promise<Resp
   if (pv.needsConfirm && !body.confirmed) throw new HttpError(409, pv.needsConfirm, { needsConfirm: true, preview: pv });
   const id = crypto.randomUUID();
   try {
-    await env.DB.prepare(
-      "INSERT INTO entries (id, room_id, participant_id, platform, external_id, title, artist, thumbnail, start_seconds, duration_seconds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    // 곡 수 제한과 마감 여부를 넣는 문장 안에서 같이 확인한다 (동시에 여러 곡을 내도 넘지 않게)
+    const res = await env.DB.prepare(
+      `INSERT INTO entries (id, room_id, participant_id, platform, external_id, title, artist, thumbnail, start_seconds, duration_seconds, created_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE (SELECT COUNT(*) FROM entries WHERE participant_id = ?) < ?
+         AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'collecting')`,
     )
-      .bind(id, room.id, p.id, pv.platform, pv.externalId, pv.title, pv.artist, pv.thumbnail, pv.startSeconds, pv.durationSeconds, now())
+      .bind(id, room.id, p.id, pv.platform, pv.externalId, pv.title, pv.artist, pv.thumbnail, pv.startSeconds, pv.durationSeconds, now(), p.id, room.per_person, room.id)
       .run();
+    if (!res.meta.changes) {
+      const fresh = await env.DB.prepare("SELECT status FROM rooms WHERE id = ?").bind(room.id).first<{ status: string }>();
+      if (fresh?.status !== "collecting") throw new HttpError(409, "곡 제출이 마감됐어요.");
+      throw new HttpError(409, `한 사람당 ${room.per_person}곡까지 낼 수 있어요.`);
+    }
   } catch (err) {
+    if (err instanceof HttpError) throw err;
     if (String(err).includes("UNIQUE")) throw new HttpError(409, "이미 이 방에 있는 곡이에요. 다른 곡을 골라 주세요.");
     throw err;
   }
@@ -527,7 +556,8 @@ async function buildState(env: Env, request: Request, room: RoomRow): Promise<Ro
     me: me
       ? { nickname: me.nickname, entries: entries.filter((e) => e.participant_id === me.id).map((e) => toSong(e)) }
       : null,
-    participants: people.map((p) => ({ nickname: p.nickname, realName: p.real_name, count: counts.get(p.id) ?? 0 })),
+    // 본명은 방을 만든 사람(호스트)에게만 보낸다
+    participants: people.map((p) => ({ nickname: p.nickname, realName: isHost ? p.real_name : null, count: counts.get(p.id) ?? 0 })),
     songs,
     bracket,
     canReopen: isHost && (room.status === "revealed" || (room.status === "playing" && !decided)),
@@ -637,11 +667,16 @@ async function decide(env: Env, request: Request, room: RoomRow, matchId: number
   if (!m.entry_a || !m.entry_b) throw new HttpError(409, "아직 두 곡이 다 정해지지 않은 대결이에요.");
   const winner = body.side === "a" ? m.entry_a : m.entry_b;
 
-  const seqRow = await env.DB.prepare("SELECT COALESCE(MAX(decided_seq), 0) AS s FROM matches WHERE room_id = ?").bind(room.id).first<{ s: number }>();
-  const seq = (seqRow?.s ?? 0) + 1;
+  // 순번은 UPDATE 안에서 정하고, 두 곡이 그대로일 때만 고른다(되돌리기와 겹친 경우 대비).
+  // 뒤따르는 문장은 이 요청의 승자가 실제로 기록됐을 때만 반영된다(호스트 화면 두 대에서 동시에 누른 경우 대비).
   const stmts = [
-    env.DB.prepare("UPDATE matches SET winner = ?, decided_seq = ?, decided_at = ? WHERE id = ? AND winner IS NULL").bind(winner, seq, now(), m.id),
+    env.DB.prepare(
+      `UPDATE matches SET winner = ?, decided_at = ?,
+         decided_seq = (SELECT COALESCE(MAX(decided_seq), 0) + 1 FROM matches WHERE room_id = ?)
+       WHERE id = ? AND winner IS NULL AND entry_a = ? AND entry_b = ?`,
+    ).bind(winner, now(), room.id, m.id, m.entry_a, m.entry_b),
   ];
+  const mine = "EXISTS (SELECT 1 FROM matches WHERE id = ? AND winner = ? AND decided_at IS NOT NULL)";
   const lastRound = Math.log2(room.bracket_size ?? 2) - 1;
   const isFinal = m.round >= lastRound;
   if (!isFinal) {
@@ -649,16 +684,12 @@ async function decide(env: Env, request: Request, room: RoomRow, matchId: number
     // 같은 순간에 두 번 눌려 첫 UPDATE가 무시된 경우엔 다음 칸도 건드리지 않는다.
     stmts.push(
       env.DB.prepare(
-        `UPDATE matches SET ${col} = ? WHERE room_id = ? AND round = ? AND idx = ? AND EXISTS (SELECT 1 FROM matches WHERE id = ? AND decided_seq = ?)`,
-      ).bind(winner, room.id, m.round + 1, Math.floor(m.idx / 2), m.id, seq),
+        `UPDATE matches SET ${col} = ? WHERE room_id = ? AND round = ? AND idx = ? AND winner IS NULL AND ${mine}`,
+      ).bind(winner, room.id, m.round + 1, Math.floor(m.idx / 2), m.id, winner),
     );
   } else {
     stmts.push(
-      env.DB.prepare("UPDATE rooms SET status = 'finished' WHERE id = ? AND EXISTS (SELECT 1 FROM matches WHERE id = ? AND decided_seq = ?)").bind(
-        room.id,
-        m.id,
-        seq,
-      ),
+      env.DB.prepare(`UPDATE rooms SET status = 'finished' WHERE id = ? AND ${mine}`).bind(room.id, m.id, winner),
     );
   }
   const [first] = await env.DB.batch(stmts);
@@ -675,20 +706,29 @@ async function undo(env: Env, request: Request, room: RoomRow): Promise<Response
     .bind(room.id)
     .first<MatchRow>();
   if (!m) throw new HttpError(409, "되돌릴 대결이 없어요.");
-  const stmts = [env.DB.prepare("UPDATE matches SET winner = NULL, decided_seq = NULL, decided_at = NULL WHERE id = ?").bind(m.id)];
+  // 그사이 다른 화면에서 다음 대결을 골랐거나 이미 되돌렸다면 아무것도 바꾸지 않는다
+  const stillLatest = "NOT EXISTS (SELECT 1 FROM matches WHERE room_id = ? AND decided_seq > ?)";
+  const stmts = [
+    env.DB.prepare(
+      `UPDATE matches SET winner = NULL, decided_seq = NULL, decided_at = NULL WHERE id = ? AND decided_seq = ? AND ${stillLatest}`,
+    ).bind(m.id, m.decided_seq, room.id, m.decided_seq),
+  ];
   const lastRound = Math.log2(room.bracket_size ?? 2) - 1;
+  const undone = "EXISTS (SELECT 1 FROM matches WHERE id = ? AND winner IS NULL)";
   if (m.round < lastRound) {
     const col = m.idx % 2 === 0 ? "entry_a" : "entry_b";
     stmts.push(
-      env.DB.prepare(`UPDATE matches SET ${col} = NULL WHERE room_id = ? AND round = ? AND idx = ? AND winner IS NULL`).bind(
+      env.DB.prepare(`UPDATE matches SET ${col} = NULL WHERE room_id = ? AND round = ? AND idx = ? AND winner IS NULL AND ${undone}`).bind(
         room.id,
         m.round + 1,
         Math.floor(m.idx / 2),
+        m.id,
       ),
     );
   }
-  stmts.push(env.DB.prepare("UPDATE rooms SET status = 'playing' WHERE id = ?").bind(room.id));
-  await env.DB.batch(stmts);
+  stmts.push(env.DB.prepare(`UPDATE rooms SET status = 'playing' WHERE id = ? AND ${undone} AND ${stillLatest}`).bind(room.id, m.id, room.id, m.decided_seq));
+  const [first] = await env.DB.batch(stmts);
+  if (!first.meta.changes) throw new HttpError(409, "그사이 진행이 바뀌었어요. 화면을 다시 확인해 주세요.");
   return json(await buildState(env, request, { ...room, status: "playing" }));
 }
 

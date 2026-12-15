@@ -42,7 +42,7 @@ export async function youtubeMeta(id: string, apiKey?: string): Promise<SongMeta
     if (res.ok) {
       const data = (await res.json()) as {
         items?: {
-          snippet: { title: string; channelTitle: string; thumbnails?: Record<string, { url: string }> };
+          snippet: { title: string; channelTitle: string; liveBroadcastContent?: string; thumbnails?: Record<string, { url: string }> };
           contentDetails: { duration: string; regionRestriction?: { allowed?: string[]; blocked?: string[] } };
           status: { embeddable: boolean; privacyStatus: string; uploadStatus?: string };
         }[];
@@ -54,6 +54,11 @@ export async function youtubeMeta(id: string, apiKey?: string): Promise<SongMeta
       }
       if (!item.status.embeddable) {
         throw new LinkError("이 영상은 다른 사이트에서 재생할 수 없게 막혀 있어요. 공식 오디오나 다른 업로드 링크를 넣어 주세요.");
+      }
+      // 라이브 방송은 길이가 없고 계속 이어져서 받지 않는다
+      const live = item.snippet.liveBroadcastContent;
+      if (live === "live" || live === "upcoming") {
+        throw new LinkError("라이브 방송은 받지 않아요. 곡 하나가 담긴 영상 링크를 넣어 주세요.");
       }
       // 모임이 한국에서 열리니 한국에서 막힌 영상은 미리 거른다.
       const rr = item.contentDetails.regionRestriction;

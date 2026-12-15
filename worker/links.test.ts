@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSimilarTitle, parseLink, parseTime } from "./links";
+import { isSimilarTitle, MSG, parseLink, parseTime } from "./links";
 import { parseIsoDuration } from "./meta";
 
 describe("parseLink - youtube", () => {
@@ -67,5 +67,14 @@ describe("helpers", () => {
     expect(isSimilarTitle("Hype Boy (Official MV)", "Hype Boy")).toBe(true);
     expect(isSimilarTitle("좋은 날 [MV]", "좋은 날")).toBe(true);
     expect(isSimilarTitle("Hype Boy", "Super Shy")).toBe(false);
+  });
+});
+
+describe("유튜브 뮤직 앨범·재생목록·아티스트", () => {
+  it("곡 하나를 넣어 달라고 안내한다", () => {
+    expect(parseLink("https://music.youtube.com/browse/MPREb_abcdefghijk")).toEqual({ kind: "error", message: MSG.album });
+    expect(parseLink("https://music.youtube.com/browse/VLPLabcdef")).toEqual({ kind: "error", message: MSG.playlist });
+    expect(parseLink("https://music.youtube.com/channel/UCabcdef")).toEqual({ kind: "error", message: MSG.artist });
+    expect(parseLink("https://www.youtube.com/@someone")).toEqual({ kind: "error", message: MSG.artist });
   });
 });
