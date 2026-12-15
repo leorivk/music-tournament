@@ -1,0 +1,88 @@
+// 서버 API 호출과 기기에 저장하는 토큰
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public data: Record<string, unknown> = {},
+  ) {
+    super(message);
+  }
+}
+
+const hostKey = (code: string) => `mt:host:${code}`;
+const partKey = (code: string) => `mt:part:${code}`;
+
+export const tokens = {
+  host: (code: string) => localStorage.getItem(hostKey(code)),
+  setHost: (code: string, token: string) => localStorage.setItem(hostKey(code), token),
+  part: (code: string) => localStorage.getItem(partKey(code)),
+  setPart: (code: string, token: string) => localStorage.setItem(partKey(code), token),
+  clearPart: (code: string) => localStorage.removeItem(partKey(code)),
+};
+
+interface Options {
+  method?: string;
+  body?: unknown;
+  /** 호스트 토큰을 붙일 방 코드 */
+  host?: string;
+  /** 참가자 토큰을 붙일 방 코드 */
+  part?: string;
+}
+
+export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) headers["content-type"] = "application/json";
+  if (opts.host) headers["x-host-token"] = tokens.host(opts.host) ?? "";
+  if (opts.part) headers["x-participant-token"] = tokens.part(opts.part) ?? "";
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "인터넷 연결을 확인해 주세요.");
+  }
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new ApiError(res.status, String(data.error ?? "문제가 생겼어요."), data);
+  return data as T;
+}
+
+export function hostLink(code: string): string {
+  return `${location.origin}/h/${code}#k=${tokens.host(code) ?? ""}`;
+}
+
+export function inviteLink(code: string): string {
+  return `${location.origin}/r/${code}`;
+}
+
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    window.prompt("복사해서 쓰세요", text);
+    return false;
+  }
+}
+
+export function fmtTime(sec: number | null | undefined): string {
+  if (sec == null) return "";
+  const s = Math.max(0, Math.round(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
+}
+
+/** "1:30", "90", "1:02:03" → 초 */
+export function parseTimeInput(value: string): number | null {
+  const v = value.trim();
+  if (!v) return 0;
+  if (/^\d+$/.test(v)) return Number(v);
+  const parts = v.split(":");
+  if (parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null;
+  return parts.reduce((acc, p) => acc * 60 + Number(p), 0);
+}
