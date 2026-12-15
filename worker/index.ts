@@ -305,7 +305,7 @@ async function insertParticipant(env: Env, roomId: string, user: UserRow): Promi
 async function createRoom(env: Env, request: Request): Promise<Response> {
   const user = await requireUser(env, request);
   const body = await readBody<{ title: string }>(request);
-  const title = cutChars(String(body.title ?? "").trim(), 60).trim() || `${user.nickname}의 곡드컵`;
+  const title = cutChars(String(body.title ?? "").trim(), 60).trim() || `${user.nickname}의 음모론`;
   const hostToken = randomToken();
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode();
@@ -1025,7 +1025,7 @@ function escapeHtml(text: string): string {
 /** 계정 연결이 실패했을 때 보여 줄 작은 페이지 (문구는 우리가 정한 것만 쓴다) */
 function oauthErrorPage(message: string): Response {
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>계정 연결 · 곡드컵</title><style>body{margin:0;background:#121212;color:#fff;font:16px/1.6 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;display:grid;place-items:center;min-height:100vh}
+<title>계정 연결 · 음모론</title><style>body{margin:0;background:#121212;color:#fff;font:16px/1.6 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;display:grid;place-items:center;min-height:100vh}
 main{max-width:440px;padding:24px;background:#181818;border-radius:12px;margin:16px}h1{font-size:20px;margin:0 0 8px}p{color:#b3b3b3;margin:0 0 20px}
 a{display:inline-block;background:#1ed760;color:#000;font-weight:700;padding:10px 20px;border-radius:999px;text-decoration:none}</style></head>
 <body><main><h1>계정을 연결하지 못했어요</h1><p>${escapeHtml(message)}</p><a href="/admin">관리자 화면으로 돌아가기</a></main></body></html>`;

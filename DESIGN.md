@@ -1,6 +1,6 @@
 <!--
 이 파일은 VoltAgent/awesome-design-md(MIT 라이선스)의 design-md/spotify/DESIGN.md를 그대로 가져온 것이에요.
-곡드컵 화면(src/styles.css)은 이 디자인 시스템을 참고해 만들었고, 로고·이름은 곡드컵 것을 써요.
+음모론 화면(src/styles.css)은 이 디자인 시스템을 참고해 만들었고, 로고·이름은 음모론 것을 써요.
 
 MIT License, Copyright (c) 2026 VoltAgent
 https://github.com/voltagent/awesome-design-md

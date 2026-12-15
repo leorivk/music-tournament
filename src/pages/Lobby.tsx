@@ -50,7 +50,7 @@ export default function Lobby() {
     <main className="page">
       <header className="room-head">
         <div className="row between">
-          <span className="brand">곡드컵</span>
+          <span className="brand">음모론</span>
           <ProfileBar />
         </div>
       </header>

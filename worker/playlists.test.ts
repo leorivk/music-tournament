@@ -107,7 +107,7 @@ function job(provider: "spotify" | "youtube", items: JobItem[], extra: Partial<J
     status: "pending",
     result_key: "k",
     public: 0,
-    name: "곡드컵 · 테스트",
+    name: "음모론 · 테스트",
     description: "설명",
     items: JSON.stringify(items),
     playlist_id: null,
@@ -147,7 +147,7 @@ describe("스포티파이 플레이리스트 만들기", () => {
     expect(row.url).toBe("https://open.spotify.com/playlist/PL1");
     expect(created).toHaveLength(1);
     const create = calls.find((c) => c.url.pathname === "/v1/me/playlists");
-    expect(create?.body).toMatchObject({ name: "곡드컵 · 테스트", public: false });
+    expect(create?.body).toMatchObject({ name: "음모론 · 테스트", public: false });
     const add = calls.find((c) => c.url.pathname === "/v1/playlists/PL1/items");
     expect(add?.body).toEqual({ uris: ["spotify:track:sp1", "spotify:track:iu"] });
     expect(items.map((i) => i.state)).toEqual(["added", "added", "skip"]);
