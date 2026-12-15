@@ -1,3 +1,4 @@
+import { fillThumb } from "../thumb";
 import type { ReactNode } from "react";
 import type { Song } from "../../shared/types";
 import { fmtTime } from "../api";
@@ -47,7 +48,7 @@ export function TrackTable({ rows, tagLabel }: { rows: TrackRow[]; tagLabel?: st
             {i + 1}
           </span>
           <span className="track-main" role="cell">
-            {song.thumbnail ? <img className="track-thumb" src={song.thumbnail} alt="" loading="lazy" /> : <span className="track-thumb" />}
+            {song.thumbnail ? <img className="track-thumb" src={fillThumb(song.thumbnail)} alt="" loading="lazy" /> : <span className="track-thumb" />}
             <span className="track-text">
               <span className="track-title" title={song.title}>
                 {song.title}

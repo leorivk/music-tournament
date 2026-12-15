@@ -1,3 +1,4 @@
+import { fillThumb } from "../thumb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LinkPreview, PlaylistProvider, PlaylistView, RoomState, RoomStatus, Song } from "../../shared/types";
 import { api, ApiError, copyText, fmtTime, hostLink, parseTimeInput } from "../api";
@@ -201,7 +202,7 @@ function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number })
   const { room } = state;
   const rooms = useRooms();
   const summary = rooms?.find((r) => r.code === room.code);
-  const covers = (state.songs ?? state.me?.entries ?? []).map((s) => s.thumbnail).filter((t): t is string => !!t).slice(0, 4);
+  const covers = (state.songs ?? state.me?.entries ?? []).map((s) => s.thumbnail).filter((t): t is string => !!t).slice(0, 4).map(fillThumb);
   return (
     <header className="band" style={{ "--hue": roomHue(room.code) } as React.CSSProperties}>
       {covers.length >= 4 ? (

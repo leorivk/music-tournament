@@ -314,8 +314,8 @@ button.danger:hover:not(:disabled) { background: rgba(243, 114, 127, 0.12); }
 .playlist-row details ul { margin: 0.4rem 0 0; padding-left: 1.1rem; }
 .playlist-row summary { cursor: pointer; color: var(--muted); }
 .playlist-make { display: flex; flex-direction: column; gap: 0.6rem; align-items: flex-start; }
-label.check { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; font-weight: 500; }
-label.check input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); margin: 0; }
+label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 0.45rem; cursor: pointer; font-weight: 500; }
+label.check input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); margin: 0; padding: 0; border-radius: 3px; box-shadow: none; flex-shrink: 0; }
 .redirect-uri { word-break: break-all; font-size: 0.8125rem; background: var(--surface-2); padding: 0.2rem 0.45rem; border-radius: 4px; }
 a.button { text-decoration: none; }
 a.button.primary { background: var(--accent); color: var(--accent-ink); }

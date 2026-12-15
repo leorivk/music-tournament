@@ -1,3 +1,4 @@
+import { fillThumb } from "../thumb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RoomState, Song } from "../../shared/types";
 import type { Act } from "../pages/Room";
@@ -204,7 +205,7 @@ function PlayBar(props: {
   return (
     <div className="play-bar" role="region" aria-label="재생">
       <div className="play-now">
-        {song.thumbnail ? <img src={song.thumbnail} alt="" /> : <span className="play-thumb" />}
+        {song.thumbnail ? <img src={fillThumb(song.thumbnail)} alt="" /> : <span className="play-thumb" />}
         <div className="play-text">
           <div className="play-title" title={song.title}>
             {song.title}
