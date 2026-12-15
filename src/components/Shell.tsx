@@ -71,7 +71,7 @@ function Sidebar() {
             ))}
           </div>
         ) : rooms.length === 0 ? (
-          <p className="muted small">아직 방이 없어요.</p>
+          <p className="side-empty">만든 방과 참가한 방이 여기에 모여요.</p>
         ) : (
           <nav className="side-list">
             {rooms.map((r) => (

@@ -30,7 +30,7 @@ function previewRooms(n: number): RoomSummary[] {
   const names = ["2026년에 가장 많이 들은 곡", "겨울에 듣는 노래", "드라이브 플리", "노동요 월드컵", "새벽 감성", "여름 끝 노래"];
   const statuses: RoomSummary["status"][] = ["collecting", "revealed", "playing", "finished", "finished", "collecting"];
   return Array.from({ length: n }, (_, i) => ({
-    code: `PRV${i}`,
+    code: ["K3PX7Q", "B8ZT2M", "R5WN4C", "H2QV9D", "T7JL3F", "M4XK8P"][i % 6] + (i >= 6 ? i : ""),
     title: names[i % names.length],
     status: statuses[i % statuses.length],
     hostName: i % 2 ? "친구" : "나",

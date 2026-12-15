@@ -481,15 +481,13 @@ a.button.small { padding: 0.35rem 0.85rem; font-size: 0.8125rem; }
 .page.narrow-skel { padding-top: 2.5rem; }
 
 /* ── 넓은 화면 홈: 인사 + 방 카드 ── */
-.page.home { padding-top: 4.5rem; }
 .home-head {
-  margin: 0 -2rem 1.5rem; padding: 0 2rem 1.75rem;
-  background: linear-gradient(180deg, rgba(30, 215, 96, 0.08) 0%, transparent 100%);
-  margin-top: -4.5rem; padding-top: 4.5rem;
+  margin: 0 -2rem 1.75rem; padding: 4.75rem 2rem 2rem;
+  background: linear-gradient(180deg, rgba(30, 215, 96, 0.14) 0%, rgba(30, 215, 96, 0.04) 60%, transparent 100%);
 }
 .home-greet { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; margin: 0 0 0.35rem; }
 .home-section { margin-bottom: 2.25rem; }
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 210px)); gap: 1rem; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 1rem; }
 .room-card {
   display: flex; flex-direction: column; gap: 0.2rem; padding: 0.75rem 0.75rem 0.9rem;
   border-radius: 8px; background: #181818; color: var(--text); text-decoration: none; text-align: left;
@@ -540,3 +538,4 @@ button.room-card {
   padding: 0.75rem 0.75rem 0.9rem; white-space: normal; min-height: 0; font-weight: 400; letter-spacing: normal; font-size: 1rem;
 }
 button.room-card.new-card:hover:not(:disabled) { background: #181818; transform: none; }
+.side-empty { font-size: 0.8125rem; color: var(--muted); padding: 0.5rem 0.6rem; margin: 0; line-height: 1.5; }
