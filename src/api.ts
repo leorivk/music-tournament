@@ -133,5 +133,7 @@ export function parseTimeInput(value: string): number | null {
   if (/^\d+$/.test(v)) return Number(v);
   const parts = v.split(":");
   if (parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null;
+  // 분·초 자리는 0~59만 (1:75 같은 값은 잘못 적은 것으로 본다)
+  if (parts.slice(1).some((p) => p.length > 2 || Number(p) > 59)) return null;
   return parts.reduce((acc, p) => acc * 60 + Number(p), 0);
 }

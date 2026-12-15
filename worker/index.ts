@@ -265,7 +265,7 @@ const LIST_DAYS = 14;
 async function listRooms(env: Env, request: Request): Promise<Response> {
   const since = now() - LIST_DAYS * 24 * 3600 * 1000;
   // 내 정보도 같은 질의 안에서 찾아 DB를 한 번만 오간다.
-  // 표지(첫 곡 썸네일)는 곡이 공개된 뒤에만 보낸다. 모으는 중엔 누가 뭘 냈는지 비밀이라서.
+  // 표지(첫 곡 썸네일, 끝난 방은 우승곡)는 곡이 공개된 뒤에만 보낸다. 모으는 중엔 누가 뭘 냈는지 비밀이라서.
   const { results } = await env.DB.prepare(
     `WITH me AS (SELECT id FROM users WHERE token = ?1)
      SELECT r.code, r.title, r.status, r.created_at,
@@ -274,7 +274,10 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
        (SELECT COUNT(*) FROM entries WHERE room_id = r.id) AS songs,
        EXISTS (SELECT 1 FROM participants WHERE room_id = r.id AND user_id = (SELECT id FROM me)) AS joined,
        (r.host_user_id IS NOT NULL AND r.host_user_id = (SELECT id FROM me)) AS is_host,
-       CASE WHEN r.status != 'collecting' THEN
+       CASE WHEN r.status = 'finished' THEN COALESCE(
+         (SELECT e.thumbnail FROM matches m JOIN entries e ON e.id = m.winner WHERE m.room_id = r.id ORDER BY m.round DESC, m.idx DESC LIMIT 1),
+         (SELECT thumbnail FROM entries WHERE room_id = r.id AND thumbnail IS NOT NULL ORDER BY created_at LIMIT 1))
+       WHEN r.status != 'collecting' THEN
          (SELECT thumbnail FROM entries WHERE room_id = r.id AND thumbnail IS NOT NULL ORDER BY created_at LIMIT 1) END AS cover
      FROM rooms r WHERE r.created_at > ?2 AND r.hidden = 0
      ORDER BY CASE WHEN r.status = 'finished' THEN 1 ELSE 0 END, r.created_at DESC LIMIT 50`,

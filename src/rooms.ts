@@ -74,10 +74,17 @@ export function useRooms(): RoomSummary[] | null {
   return value;
 }
 
+/** 방금 만든 방. 그 방 화면이 뜨면 방 이름으로 포커스를 옮긴다. */
+export let justCreated: string | null = null;
+export function clearJustCreated() {
+  justCreated = null;
+}
+
 /** 새 방을 만들고 그 방으로 간다 */
 export async function createRoom(title: string) {
   const res = await api<{ code: string; hostToken: string }>("/rooms", { body: { title } });
   tokens.setHost(res.code, res.hostToken);
+  justCreated = res.code;
   refreshRooms();
   navigate(`/r/${res.code}`);
 }

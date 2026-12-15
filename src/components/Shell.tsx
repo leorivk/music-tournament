@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
-import { STATUS_LABEL, useRooms } from "../rooms";
+import { useRef, type ReactNode } from "react";
+import type { RoomSummary } from "../../shared/types";
+import { fillThumb } from "../thumb";
+import { roomHue, STATUS_LABEL, useRooms } from "../rooms";
 import { Link, usePath } from "../router";
 import { useWide } from "../useWide";
 import { NewRoomDialog, openNewRoom } from "./NewRoomDialog";
@@ -24,8 +26,19 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+/** 보고 있는 동안 줄이 자리를 바꾸지 않게: 처음 본 순서를 지키고, 새 방만 맨 위에 붙인다 */
+function useStableOrder(rooms: RoomSummary[] | null): RoomSummary[] | null {
+  const order = useRef<string[]>([]);
+  if (!rooms) return rooms;
+  const known = new Set(order.current);
+  const fresh = rooms.filter((r) => !known.has(r.code)).map((r) => r.code);
+  order.current = [...fresh, ...order.current.filter((c) => rooms.some((r) => r.code === c))];
+  const byCode = new Map(rooms.map((r) => [r.code, r]));
+  return order.current.map((c) => byCode.get(c)!);
+}
+
 function Sidebar() {
-  const rooms = useRooms();
+  const rooms = useStableOrder(useRooms());
   const path = usePath();
   const current = path.match(/^\/r\/([A-Za-z0-9]+)/)?.[1]?.toUpperCase();
 
@@ -64,11 +77,20 @@ function Sidebar() {
                 className={`side-room${r.code === current ? " active" : ""}${r.status === "finished" ? " done" : ""}`}
                 aria-current={r.code === current ? "page" : undefined}
               >
-                <span className="side-room-title">{r.title}</span>
-                <span className="side-room-sub">
-                  <span className={`status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
-                  {" · "}
-                  {r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님` : "방"} · 곡 {r.entryCount}개
+                {r.cover ? (
+                  <img className="side-cover" src={fillThumb(r.cover)} alt="" loading="lazy" />
+                ) : (
+                  <span className="side-cover blank" style={{ "--hue": roomHue(r.code) } as React.CSSProperties}>
+                    <img src="/logo.png" alt="" />
+                  </span>
+                )}
+                <span className="side-room-text">
+                  <span className="side-room-title">{r.title}</span>
+                  <span className="side-room-sub">
+                    <span className={`status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
+                    {" · "}
+                    {r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님` : "방"} · 곡 {r.entryCount}개
+                  </span>
                 </span>
               </Link>
             ))}

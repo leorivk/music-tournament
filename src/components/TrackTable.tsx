@@ -12,11 +12,15 @@ export interface TrackRow {
   tag?: ReactNode;
   /** 맨 오른쪽 버튼(빼기 등) */
   action?: ReactNode;
+  /** # 열에 순서 대신 보여 줄 값(결과의 순위처럼 같은 번호가 나올 수 있을 때) */
+  no?: ReactNode;
 }
 
 export function TrackTable({ rows, tagLabel }: { rows: TrackRow[]; tagLabel?: string }) {
   const showSubmitter = rows.some((r) => r.song.submitter);
   const showTag = rows.some((r) => r.tag);
+  // 버튼이 있는 표에만 마지막 열을 둔다. '정말 빼기'를 펼쳐도 다른 열이 밀리지 않게 너비를 고정한다.
+  const showAction = rows.some((r) => r.action);
   // 번호 · 제목 · 아티스트 · (낸 사람) · (결과) · 길이 · 버튼
   const template = [
     "2.5rem",
@@ -25,7 +29,7 @@ export function TrackTable({ rows, tagLabel }: { rows: TrackRow[]; tagLabel?: st
     showSubmitter ? "minmax(0, 1fr)" : "",
     showTag ? "6.5rem" : "",
     "4rem",
-    "minmax(5.5rem, auto)",
+    showAction ? "10.5rem" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -40,12 +44,16 @@ export function TrackTable({ rows, tagLabel }: { rows: TrackRow[]; tagLabel?: st
         <span role="columnheader" className="num">
           길이
         </span>
-        <span role="columnheader" aria-label="버튼" />
+        {showAction && (
+          <span role="columnheader" className="sr-only">
+            관리
+          </span>
+        )}
       </div>
-      {rows.map(({ song, tag, action }, i) => (
+      {rows.map(({ song, tag, action, no }, i) => (
         <div key={song.id} className="track-row" role="row">
           <span className="track-no" role="cell">
-            {i + 1}
+            {no ?? i + 1}
           </span>
           <span className="track-main" role="cell">
             {song.thumbnail ? <img className="track-thumb" src={fillThumb(song.thumbnail)} alt="" loading="lazy" /> : <span className="track-thumb" />}
@@ -75,9 +83,11 @@ export function TrackTable({ rows, tagLabel }: { rows: TrackRow[]; tagLabel?: st
           <span className="track-len num" role="cell">
             {song.durationSeconds ? fmtTime(song.durationSeconds) : ""}
           </span>
-          <span className="track-action" role="cell">
-            {action}
-          </span>
+          {showAction && (
+            <span className="track-action" role="cell">
+              {action}
+            </span>
+          )}
         </div>
       ))}
     </div>

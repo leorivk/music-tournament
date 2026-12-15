@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { RoomSummary } from "../../shared/types";
 import { ProfileBar } from "../components/ProfileBar";
 import { createRoom, roomHue, STATUS_LABEL, useRooms } from "../rooms";
-import { Link, navigate } from "../router";
+import { Link } from "../router";
 import { useProfile } from "../api";
 import { fillThumb } from "../thumb";
 import { useWide } from "../useWide";
@@ -17,9 +17,14 @@ export default function Lobby() {
 }
 
 function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
-  const [title, setTitle] = useState("");
+  const profile = useProfile();
+  // PC 새 방 창과 같은 기본 이름을 미리 채운다
+  const defaultTitle = profile ? `${profile.nickname}의 음모론` : "";
+  const [title, setTitle] = useState(defaultTitle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const open = rooms?.filter((r) => r.status !== "finished") ?? [];
+  const done = rooms?.filter((r) => r.status === "finished") ?? [];
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -47,8 +52,20 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
 
       <form className="card stack" onSubmit={create}>
         <h2>새 방 만들기</h2>
+        <label className="stack-label" htmlFor="new-room-name">
+          방 이름
+        </label>
         <div className="row">
-          <input className="grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="방 이름 (예: 겨울에 듣는 노래)" maxLength={60} />
+          <input
+            id="new-room-name"
+            className="grow"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onFocus={(e) => title === defaultTitle && e.target.select()}
+            placeholder="예: 겨울에 듣는 노래"
+            maxLength={60}
+            aria-invalid={!!error}
+          />
           <button className="primary" disabled={busy}>
             만들기
           </button>
@@ -56,39 +73,60 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
         {error && <p className="error">{error}</p>}
       </form>
 
-      <section className="card">
-        <h2>방 목록</h2>
-        {rooms === null ? (
+      {rooms === null ? (
+        <section className="card">
+          <h2>방 목록</h2>
           <div className="room-list top-gap" aria-busy="true" aria-label="방 목록을 불러오는 중">
             {[0, 1, 2].map((i) => (
               <div key={i} className="skel skel-item" />
             ))}
           </div>
-        ) : rooms.length === 0 ? (
+        </section>
+      ) : rooms.length === 0 ? (
+        <section className="card">
+          <h2>방 목록</h2>
           <p className="muted small top-gap">아직 방이 없어요. 위에서 하나 만들어 보세요.</p>
-        ) : (
-          <div className="room-list">
-            {rooms.map((r) => (
-              <button key={r.code} className={`room-item${r.status === "finished" ? " done" : ""}`} onClick={() => navigate(`/r/${r.code}`)}>
-                <div className="grow left-text">
-                  <div className="room-title">
-                    {r.title}
-                    {r.isHost ? <span className="pill">내 방</span> : r.joined ? <span className="pill">참가 중</span> : null}
-                  </div>
-                  <div className="muted small">
-                    {r.hostName ? `${r.hostName} 님의 방` : "만든 사람 정보 없음"} · {r.participantCount}명 · 곡 {r.entryCount}개
-                  </div>
-                </div>
-                <span className={`status status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+        </section>
+      ) : (
+        <>
+          <section className="card">
+            <h2>진행 중</h2>
+            {open.length ? <RoomRows rooms={open} /> : <p className="muted small top-gap">지금 진행 중인 방이 없어요.</p>}
+          </section>
+          {done.length > 0 && (
+            <section className="card">
+              <h2>끝난 방</h2>
+              <RoomRows rooms={done} />
+            </section>
+          )}
+        </>
+      )}
       <footer className="site-footer">
         <a href="/privacy">개인정보처리방침</a>
       </footer>
     </main>
+  );
+}
+
+/** 휴대폰 방 목록 줄. 링크라서 길게 눌러 새 탭으로도 열 수 있다. */
+function RoomRows({ rooms }: { rooms: RoomSummary[] }) {
+  return (
+    <div className="room-list">
+      {rooms.map((r) => (
+        <Link key={r.code} href={`/r/${r.code}`} className={`room-item${r.status === "finished" ? " done" : ""}`}>
+          <div className="grow left-text min0">
+            <div className="room-title">
+              <span className="room-title-text">{r.title}</span>
+              {!r.isHost && r.joined && <span className="pill">참가 중</span>}
+            </div>
+            <div className="muted small ellipsis">
+              {r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님의 방` : "만든 사람 정보 없음"} · {r.participantCount}명 · 곡 {r.entryCount}개
+            </div>
+          </div>
+          <span className={`status status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
+        </Link>
+      ))}
+    </div>
   );
 }
 

@@ -23,6 +23,8 @@ export function NewRoomDialog() {
   const [title, setTitle] = useState(defaultTitle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // 창 안에서 누르고 바깥에서 뗀 경우(글자를 드래그로 고르다 밖으로 나간 경우)는 닫지 않는다
+  const downOnBackdrop = useRef(false);
 
   useEffect(() => {
     mounted++;
@@ -64,9 +66,13 @@ export function NewRoomDialog() {
       ref={ref}
       className="modal"
       aria-labelledby="new-room-title"
-      // 창 바깥(어두운 배경)을 누르면 닫는다
+      // 창 바깥(어두운 배경)에서 눌렀다 뗐을 때만 닫는다
+      onMouseDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) close();
+        if (e.target === e.currentTarget && downOnBackdrop.current) close();
+        downOnBackdrop.current = false;
       }}
     >
       <form className="modal-body" onSubmit={submit}>
@@ -74,9 +80,9 @@ export function NewRoomDialog() {
         <p className="muted small">만든 뒤 방 주소를 친구들에게 보내면 돼요.</p>
         <label className="modal-field">
           <span>방 이름</span>
-          <input ref={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={defaultTitle || "방 이름"} maxLength={60} />
+          <input ref={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={defaultTitle || "방 이름"} maxLength={60} aria-invalid={!!error} />
         </label>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button type="button" className="ghost" onClick={close}>
             취소

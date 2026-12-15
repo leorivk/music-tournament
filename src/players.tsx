@@ -57,6 +57,10 @@ export interface PlayerInfo {
   playing: boolean;
   /** 스포티파이가 알려 주는 재생 가능 길이(초). 30 근처면 미리듣기만 나오는 것 */
   durationSeconds?: number;
+  /** 시작점(하이라이트)부터 들은 시간(초) */
+  elapsedSeconds?: number;
+  /** 정한 시간만큼 다 들었거나 곡이 끝남 */
+  ended?: boolean;
   error?: string;
 }
 
@@ -66,6 +70,8 @@ interface Props {
   clipSeconds: number;
   onInfo?: (info: PlayerInfo) => void;
   height?: number;
+  /** 진행 화면처럼 앱 버튼으로만 조작할 때: 유튜브 자체 조작 막대와 끝 화면 추천을 줄인다 */
+  bare?: boolean;
 }
 
 const YT_ERRORS: Record<number, string> = {
@@ -76,7 +82,7 @@ const YT_ERRORS: Record<number, string> = {
   150: "영상 주인이 다른 사이트 재생을 막았어요.",
 };
 
-export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ song, clipSeconds, onInfo, height }, ref) {
+export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ song, clipSeconds, onInfo, height, bare }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const playingRef = useRef(false);
@@ -93,6 +99,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     const mount = document.createElement("div");
     host.appendChild(mount);
     let cancelled = false;
+    let ytTimer: number | undefined;
     playingRef.current = false;
     startedRef.current = false;
 
@@ -103,18 +110,32 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
           width: "100%",
           height: "100%",
           videoId: song.externalId,
-          playerVars: { start, end, playsinline: 1, rel: 0, modestbranding: 1 },
+          playerVars: {
+            start,
+            end,
+            playsinline: 1,
+            rel: 0,
+            modestbranding: 1,
+            ...(bare ? { controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 } : {}),
+          },
           events: {
             onStateChange: (e: any) => {
               const playing = e.data === YT.PlayerState.PLAYING;
               playingRef.current = playing;
               if (playing) startedRef.current = true;
-              infoRef.current?.({ playing });
+              const elapsed = Math.max(0, (playerRef.current?.getCurrentTime?.() ?? start) - start);
+              infoRef.current?.({ playing, elapsedSeconds: elapsed, ended: e.data === YT.PlayerState.ENDED });
             },
             onError: (e: any) => infoRef.current?.({ playing: false, error: YT_ERRORS[e.data] ?? `재생 오류(${e.data})` }),
           },
         });
       });
+      // 재생 중엔 0.25초마다 들은 시간을 알린다
+      ytTimer = window.setInterval(() => {
+        const p = playerRef.current;
+        if (!playingRef.current || !p?.getCurrentTime) return;
+        infoRef.current?.({ playing: true, elapsedSeconds: Math.max(0, p.getCurrentTime() - start) });
+      }, 250);
     } else {
       loadSpotify().then((api) => {
         if (cancelled) return;
@@ -129,7 +150,13 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
             const playing = !isPaused && !isBuffering;
             playingRef.current = !isPaused;
             if (playing) startedRef.current = true;
-            infoRef.current?.({ playing: !isPaused, durationSeconds: duration ? duration / 1000 : undefined });
+            const reachedEnd = (end && position >= end * 1000) || (duration > 0 && position >= duration - 400 && isPaused);
+            infoRef.current?.({
+              playing: !isPaused && !reachedEnd,
+              durationSeconds: duration ? duration / 1000 : undefined,
+              elapsedSeconds: (position ?? 0) / 1000,
+              ended: !!reachedEnd,
+            });
             if (end && !isPaused && position >= end * 1000) controller.pause();
           });
         });
@@ -138,6 +165,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
 
     return () => {
       cancelled = true;
+      window.clearInterval(ytTimer);
       try {
         if (song.platform === "youtube") playerRef.current?.destroy?.();
         else playerRef.current?.destroy?.();
