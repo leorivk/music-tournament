@@ -50,7 +50,10 @@ export default function Lobby() {
     <main className="page">
       <header className="room-head">
         <div className="row between">
-          <span className="brand">음모론</span>
+          <span className="brand">
+            <img className="brand-logo" src="/logo.png" alt="" width="32" height="32" />
+            음모론
+          </span>
           <ProfileBar />
         </div>
       </header>

@@ -24,6 +24,7 @@ export default function Welcome() {
   return (
     <main className="page">
       <header className="hero">
+        <img className="hero-logo" src="/logo.png" alt="" width="140" height="140" />
         <h1 className="wordmark">음모론</h1>
         <p className="muted">각자 좋아하는 노래를 내고, 다 같이 1:1로 골라 최애곡을 뽑아요.</p>
       </header>

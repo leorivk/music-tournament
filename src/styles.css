@@ -116,14 +116,16 @@ button.left { align-self: flex-start; }
 .switch input { width: 1.5rem; height: 1.5rem; flex-shrink: 0; accent-color: var(--accent); box-shadow: none; padding: 0; }
 
 /* 처음 화면 */
-.hero { text-align: center; padding: 3rem 0 1rem; }
+.hero { text-align: center; padding: 2rem 0 1rem; }
+.hero-logo { display: block; width: 140px; height: 140px; margin: 0 auto 0.75rem; }
 .hero h1 { font-size: 2.5rem; margin: 0 0 0.5rem; }
 .wordmark { letter-spacing: -0.04em; }
 .hero p { max-width: 22rem; margin: 0 auto; color: var(--muted); }
 
 /* 머리, 내 정보 */
 .room-head { display: flex; flex-direction: column; gap: 0.75rem; padding-top: 0.25rem; }
-.brand { font-weight: 700; font-size: 1.125rem; letter-spacing: -0.03em; }
+.brand { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 700; font-size: 1.125rem; letter-spacing: -0.03em; }
+.brand-logo { width: 32px; height: 32px; flex-shrink: 0; }
 .back {
   display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px;
   color: var(--muted); font-size: 0.875rem; font-weight: 400;
