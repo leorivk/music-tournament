@@ -45,11 +45,13 @@ const ALTERS = [
   `CREATE TABLE IF NOT EXISTS room_playlists (room_id TEXT NOT NULL, provider TEXT NOT NULL, status TEXT NOT NULL, result_key TEXT NOT NULL,
     public INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL, description TEXT NOT NULL, items TEXT NOT NULL, playlist_id TEXT, replace_id TEXT,
     url TEXT, error TEXT, lease_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (room_id, provider))`,
+  // 방을 만든 사람 말고도 호스트로 지정된 참가자
+  "ALTER TABLE participants ADD COLUMN is_host INTEGER NOT NULL DEFAULT 0",
 ];
 
 // 표를 고칠 때마다 올린다. DB에 적힌 번호가 같으면 위 문장들을 다시 돌리지 않는다
 // (워커가 새로 뜰 때마다 DB를 스무 번 가까이 오가던 것을 한 번으로 줄인다).
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 let ready: Promise<void> | null = null;
 
@@ -64,8 +66,9 @@ async function migrate(db: D1Database): Promise<void> {
   for (const alter of ALTERS) {
     try {
       await db.prepare(alter).run();
-    } catch {
-      /* 이미 있음 */
+    } catch (err) {
+      // 이미 있는 열이면 넘어간다. 다른 오류면 번호를 올리지 않고 멈춰서 다음 요청 때 다시 한다.
+      if (!/duplicate column|already exists/i.test(String(err))) throw err;
     }
   }
   await db.batch([

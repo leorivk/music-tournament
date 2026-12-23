@@ -114,6 +114,7 @@ interface ParticipantRow {
   nickname: string;
   token: string;
   user_id: string | null;
+  is_host: number;
 }
 interface UserRow {
   id: string;
@@ -180,14 +181,22 @@ async function requireUser(env: Env, request: Request): Promise<UserRow> {
   return user;
 }
 
-function isHostOf(request: Request, room: RoomRow, user: UserRow | null): boolean {
+/** 방을 만든 사람이거나 진행자 링크를 연 기기인지 */
+function isOwnerOf(request: Request, room: RoomRow, user: UserRow | null): boolean {
   if (user && room.host_user_id && user.id === room.host_user_id) return true;
   const token = request.headers.get("x-host-token");
   return !!token && token === room.host_token;
 }
 
+/** 진행 권한: 만든 사람, 진행자 링크를 연 기기, 호스트로 지정된 참가자 */
+async function isHostRequest(env: Env, request: Request, room: RoomRow): Promise<boolean> {
+  const user = await getUser(env, request);
+  if (isOwnerOf(request, room, user)) return true;
+  return (await findParticipant(env, request, room, user))?.is_host === 1;
+}
+
 async function requireHost(env: Env, request: Request, room: RoomRow): Promise<void> {
-  if (!isHostOf(request, room, await getUser(env, request))) throw new HttpError(403, "방을 만든 사람만 할 수 있어요.");
+  if (!(await isHostRequest(env, request, room))) throw new HttpError(403, "이 방의 호스트만 할 수 있어요.");
 }
 
 async function findParticipant(env: Env, request: Request, room: RoomRow, user: UserRow | null): Promise<ParticipantRow | null> {
@@ -300,7 +309,7 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
 }
 
 async function insertParticipant(env: Env, roomId: string, user: UserRow): Promise<ParticipantRow> {
-  const p: ParticipantRow = { id: crypto.randomUUID(), room_id: roomId, nickname: user.nickname, token: randomToken(), user_id: user.id };
+  const p: ParticipantRow = { id: crypto.randomUUID(), room_id: roomId, nickname: user.nickname, token: randomToken(), user_id: user.id, is_host: 0 };
   try {
     await env.DB.prepare("INSERT INTO participants (id, room_id, nickname, token, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(p.id, roomId, p.nickname, p.token, user.id, now())
@@ -488,8 +497,8 @@ async function updateEntry(env: Env, request: Request, room: RoomRow, entryId: s
 }
 
 async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: string): Promise<Response> {
-  // 방을 만든 사람은 토너먼트 시작 전(곡 모으기·곡 공개)까지 누구 곡이든 뺄 수 있다
-  if (isHostOf(request, room, await getUser(env, request))) {
+  // 호스트는 토너먼트 시작 전(곡 모으기·곡 공개)까지 누구 곡이든 뺄 수 있다
+  if (await isHostRequest(env, request, room)) {
     if (room.status !== "collecting" && room.status !== "revealed") {
       throw new HttpError(409, "토너먼트가 시작돼서 곡을 뺄 수 없어요. 대진표가 깨져요.");
     }
@@ -516,7 +525,7 @@ async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: s
 
 // ---------------------------------------------------------------- 상태 (방 화면 하나가 이것만 불러온다)
 
-type PersonRow = { id: string; nickname: string; token: string; user_id: string | null; real_name: string | null };
+type PersonRow = { id: string; nickname: string; token: string; user_id: string | null; is_host: number; real_name: string | null };
 
 /** 방 화면에 필요한 것을 DB 한 번 왕복(batch)으로 다 읽는다. room이 없으면 코드로 방도 같이 읽는다. */
 async function loadStateRows(env: Env, request: Request, key: { id: string } | { code: string }) {
@@ -525,7 +534,7 @@ async function loadStateRows(env: Env, request: Request, key: { id: string } | {
   const stmts = [
     env.DB.prepare("SELECT * FROM users WHERE token = ?").bind(request.headers.get("x-user-token") ?? ""),
     env.DB.prepare(
-      `SELECT p.id, p.nickname, p.token, p.user_id, u.real_name FROM participants p LEFT JOIN users u ON u.id = p.user_id WHERE p.room_id = ${R} ORDER BY p.created_at`,
+      `SELECT p.id, p.nickname, p.token, p.user_id, p.is_host, u.real_name FROM participants p LEFT JOIN users u ON u.id = p.user_id WHERE p.room_id = ${R} ORDER BY p.created_at`,
     ).bind(k),
     env.DB.prepare(`SELECT * FROM entries WHERE room_id = ${R} ORDER BY created_at`).bind(k),
     env.DB.prepare(`SELECT * FROM matches WHERE room_id = ${R} ORDER BY round, idx`).bind(k),
@@ -550,10 +559,11 @@ type StateRows = Awaited<ReturnType<typeof loadStateRows>>;
 async function buildState(env: Env, request: Request, room: RoomRow, preloaded?: StateRows): Promise<RoomState> {
   const rows = preloaded ?? (await loadStateRows(env, request, { id: room.id }));
   const { user, people, entries, matchRows } = rows;
-  const isHost = isHostOf(request, room, user);
   const partToken = request.headers.get("x-participant-token");
   const names = new Map(people.map((p) => [p.id, p.nickname]));
   const me = (user && people.find((p) => p.user_id === user.id)) || (partToken ? people.find((p) => p.token === partToken) : undefined);
+  const isOwner = isOwnerOf(request, room, user);
+  const isHost = isOwner || me?.is_host === 1;
 
   const counts = new Map<string, number>();
   for (const e of entries) counts.set(e.participant_id, (counts.get(e.participant_id) ?? 0) + 1);
@@ -638,11 +648,21 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
   return {
     room: info,
     isHost,
+    isOwner,
     me: me
       ? { nickname: me.nickname, entries: entries.filter((e) => e.participant_id === me.id).map((e) => toSong(e)) }
       : null,
-    // 본명은 방을 만든 사람(호스트)에게만 보낸다
-    participants: people.map((p) => ({ nickname: p.nickname, realName: isHost ? p.real_name : null, count: counts.get(p.id) ?? 0 })),
+    // 본명은 방을 만든 사람에게만 보낸다(들어올 때 그렇게 안내했다). 지정된 호스트에게는 보내지 않는다.
+    participants: people.map((p) => {
+      const creator = !!p.user_id && p.user_id === room.host_user_id;
+      return {
+        id: isHost ? p.id : null,
+        nickname: p.nickname,
+        realName: isOwner ? p.real_name : null,
+        count: counts.get(p.id) ?? 0,
+        role: creator ? ("creator" as const) : p.is_host === 1 ? ("host" as const) : null,
+      };
+    }),
     songs,
     bracket,
     canReopen: isHost && (room.status === "revealed" || (room.status === "playing" && !decided)),
@@ -722,6 +742,19 @@ async function makePlaylists(env: Env, request: Request, room: RoomRow, ctx: Exe
     ),
   );
   ctx.waitUntil(runPlaylistStep(env, room.id).catch((err) => console.error("playlist step", err)));
+  return json(await buildState(env, request, room));
+}
+
+// ---------------------------------------------------------------- 호스트: 다른 참가자를 호스트로
+
+async function setCohost(env: Env, request: Request, room: RoomRow, participantId: string): Promise<Response> {
+  await requireHost(env, request, room);
+  const body = await readBody<{ isHost: boolean }>(request);
+  if (typeof body.isHost !== "boolean") throw new HttpError(400, "호스트로 지정할지 해제할지 알려 주세요.");
+  const p = await env.DB.prepare("SELECT * FROM participants WHERE id = ? AND room_id = ?").bind(participantId, room.id).first<ParticipantRow>();
+  if (!p) throw new HttpError(404, "참가자를 찾지 못했어요. 이미 나갔을 수 있어요.");
+  if (p.user_id && p.user_id === room.host_user_id) throw new HttpError(409, "방을 만든 사람은 항상 호스트예요.");
+  await env.DB.prepare("UPDATE participants SET is_host = ? WHERE id = ? AND room_id = ?").bind(body.isHost ? 1 : 0, p.id, room.id).run();
   return json(await buildState(env, request, room));
 }
 
@@ -866,6 +899,12 @@ async function undo(env: Env, request: Request, room: RoomRow): Promise<Response
     .bind(room.id)
     .first<MatchRow>();
   if (!m) throw new HttpError(409, "되돌릴 대결이 없어요.");
+  // 호스트 둘이 거의 같이 되돌리면 두 판이 돌아가지 않게, 누른 사람이 보던 판 수와 다르면 멈춘다
+  const { decided } = await readBody<{ decided: number }>(request);
+  if (decided !== undefined) {
+    const c = await env.DB.prepare("SELECT COUNT(*) AS c FROM matches WHERE room_id = ? AND is_bye = 0 AND winner IS NOT NULL").bind(room.id).first<{ c: number }>();
+    if (c?.c !== decided) throw new HttpError(409, "그사이 다른 호스트가 진행했어요. 화면을 다시 확인해 주세요.");
+  }
   // 그사이 다른 화면에서 다음 대결을 골랐거나 이미 되돌렸다면 아무것도 바꾸지 않는다
   const stillLatest = "NOT EXISTS (SELECT 1 FROM matches WHERE room_id = ? AND decided_seq > ?)";
   const stmts = [
@@ -1116,6 +1155,7 @@ async function handleApi(request: Request, env: Env, url: URL, ctx: ExecutionCon
   if (action === "entries" && parts.length === 3 && method === "POST") return addEntry(env, request, room);
   if (action === "entries" && parts[3] && method === "PATCH") return updateEntry(env, request, room, parts[3]);
   if (action === "entries" && parts[3] && method === "DELETE") return deleteEntry(env, request, room, parts[3]);
+  if (action === "participants" && parts[3] && method === "PATCH") return setCohost(env, request, room, parts[3]);
   if (action === "reveal" && method === "POST") return reveal(env, request, room);
   if ((action === "start" || action === "close") && method === "POST") return start(env, request, room);
   if (action === "reopen" && method === "POST") return reopen(env, request, room);

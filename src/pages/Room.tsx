@@ -1,7 +1,7 @@
 import { fillThumb } from "../thumb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LinkPreview, PlaylistProvider, PlaylistView, RoomState, RoomStatus, Song } from "../../shared/types";
-import { api, ApiError, copyText, fmtTime, getProfile, hostLink, inviteLink, parseTimeInput } from "../api";
+import { api, ApiError, copyText, fmtTime, getProfile, hostLink, inviteLink, parseTimeInput, tokens } from "../api";
 import { ignoreShortcut } from "../keys";
 import { Bracket } from "../components/Bracket";
 import { ProfileBar } from "../components/ProfileBar";
@@ -223,8 +223,8 @@ export default function Room({ code }: { code: string }) {
             {room.title}
           </h1>
           <p className="room-meta muted small">
-            {isHost ? "내 방" : cachedRoom(code)?.hostName ? `${cachedRoom(code)!.hostName} 님의 방` : null}
-            {(isHost || cachedRoom(code)?.hostName) && " · "}
+            {state.isOwner ? "내 방" : cachedRoom(code)?.hostName ? `${cachedRoom(code)!.hostName} 님의 방` : null}
+            {(state.isOwner || cachedRoom(code)?.hostName) && " · "}
             {room.participantCount}명 · 곡 {room.entryCount}개 · 한 사람당 {room.perPerson}곡
           </p>
           <ol className="steps" aria-label={`${STEPS.length}단계 중 ${stepIndex + 1}단계`}>
@@ -421,13 +421,49 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
         )}
       </div>
       {!locked && <p className="hint">곡이 최대보다 많으면 한 사람당 최소 한 곡은 남기고 무작위로 줄여요.</p>}
-      <p className="hint">
+      <Hosts state={state} act={act} busy={busy} flash={flash} />
+      {/* 링크에 넣을 열쇠는 방을 만든 기기나 진행자 링크를 연 기기에만 있다 */}
+      {tokens.host(room.code) && <p className="hint">
         <button className="link" onClick={async () => (await copyText(hostLink(room.code))) && flash("진행자 링크를 복사했어요")}>
           다른 기기에서 진행하려면 진행자 링크 복사
         </button>{" "}
         이 링크는 진행자 전용이에요. 단톡방에는 방 주소(참가 링크)를 보내 주세요.
-      </p>
+      </p>}
     </div>
+  );
+}
+
+/** 참가자를 호스트로 지정하고 해제한다. 방을 만든 사람은 항상 호스트다. */
+function Hosts({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
+  const set = async (id: string, nickname: string, isHost: boolean) => {
+    if (await act(`/participants/${id}`, { isHost }, "PATCH")) flash(isHost ? `${nickname} 님도 이제 호스트예요` : `${nickname} 님을 호스트에서 뺐어요`);
+  };
+  return (
+    <section className="hosts" aria-labelledby="hosts-title">
+      <h3 id="hosts-title">호스트</h3>
+      <p className="hint">지정하면 그 사람 기기에도 진행 버튼이 보여요. 본명은 보이지 않아요.</p>
+      <ul className="host-list">
+        {state.participants.map((p) => (
+          <li key={p.nickname}>
+            <span className="host-name">
+              {p.nickname} {p.realName && <span className="muted">{p.realName}</span>}
+            </span>
+            {p.role === "creator" ? (
+              <span className="muted small">방 만든 사람</span>
+            ) : p.id ? (
+              <button
+                className={p.role ? "ghost small" : "small"}
+                disabled={busy}
+                onClick={() => set(p.id!, p.nickname, !p.role)}
+                aria-label={`${p.nickname} ${p.role ? "호스트 해제" : "호스트로 지정"}`}
+              >
+                {p.role ? "호스트 해제" : "호스트로 지정"}
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -659,6 +695,7 @@ function People({ state, flash }: { state: RoomState; flash: (m: string) => void
           <li key={p.nickname} className={p.count >= state.room.perPerson ? "full" : ""}>
             {p.nickname}
             {p.realName && <span className="real">{p.realName}</span>}
+            {p.role && <span className="host-tag">호스트</span>}
             <span className="count">{p.count}</span>
           </li>
         ))}
@@ -847,7 +884,7 @@ function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: 
 
   if (!champion) return null;
   const canReveal = state.isHost && !room.showSubmitters;
-  const owner = state.isHost || summary?.isHost ? "내 방" : summary?.hostName ? `${summary.hostName} 님의 방` : cachedRoom(room.code)?.hostName ? `${cachedRoom(room.code)!.hostName} 님의 방` : null;
+  const owner = state.isOwner || summary?.isHost ? "내 방" : summary?.hostName ? `${summary.hostName} 님의 방` : cachedRoom(room.code)?.hostName ? `${cachedRoom(room.code)!.hostName} 님의 방` : null;
 
   return (
     <header className={`winner-hero${wide ? " band" : " narrow"}`} style={{ "--hue": roomHue(room.code) } as React.CSSProperties} key={champion.id}>

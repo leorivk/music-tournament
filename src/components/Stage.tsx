@@ -86,8 +86,9 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
   );
 
   const undo = useCallback(async () => {
-    if (await act("/undo")) flash("직전 선택을 되돌렸어요");
-  }, [act, flash]);
+    const decided = b.matches.filter((m) => !m.isBye && m.winner).length;
+    if (await act("/undo", { decided })) flash("직전 선택을 되돌렸어요");
+  }, [act, flash, b.matches]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

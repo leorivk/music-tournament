@@ -617,6 +617,16 @@ a.room-item:hover { background: #2a2a2a; }
 .settings-grid label { display: flex; flex-direction: column; gap: 0.35rem; }
 .settings-grid select { width: 100%; }
 
+/* 설정: 호스트 지정 */
+.hosts { border-top: 1px solid #2a2a2a; padding-top: 1rem; }
+.hosts .hint { margin-top: 0.25rem; }
+.host-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 0 1.25rem; max-height: 320px; overflow-y: auto; }
+.host-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 52px; }
+.host-name { min-width: 0; font-weight: 700; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.host-name .muted { font-weight: 400; }
+.host-list button { flex-shrink: 0; }
+.host-tag { font-size: 0.6875rem; font-weight: 700; color: var(--accent); }
+
 /* 곡 내기: 시작 시간과 오류 */
 .start-field { display: flex; flex-direction: column; gap: 0.35rem; }
 .start-field .hint { margin-top: 0; }

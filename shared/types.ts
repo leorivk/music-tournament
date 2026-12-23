@@ -68,12 +68,25 @@ export interface BracketData {
   reached: Record<string, string> | null;
 }
 
+export interface Participant {
+  /** 호스트에게만 */
+  id: string | null;
+  nickname: string;
+  /** 방을 만든 사람에게만 */
+  realName: string | null;
+  count: number;
+  role: "creator" | "host" | null;
+}
+
 /** 방 화면 하나가 쓰는 전체 상태. 누구나 같은 주소로 불러오고, 토큰에 따라 me / isHost가 채워진다. */
 export interface RoomState {
   room: RoomInfo;
+  /** 진행할 수 있는지: 만든 사람, 진행자 링크를 연 기기, 호스트로 지정된 참가자 */
   isHost: boolean;
+  /** 만든 사람이거나 진행자 링크를 연 기기인지 */
+  isOwner: boolean;
   me: { nickname: string; entries: Song[] } | null;
-  participants: { nickname: string; realName: string | null; count: number }[];
+  participants: Participant[];
   /** 공개된 뒤에만 채워진다 */
   songs: Song[] | null;
   bracket: BracketData | null;
