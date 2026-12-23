@@ -21,6 +21,7 @@ import {
   winnerDescription,
 } from "./playlists";
 import { ensureSchema } from "./schema";
+import { sameTitle } from "../shared/title";
 
 export interface Env extends PlaylistEnv {
   DB: D1Database;
@@ -186,6 +187,14 @@ function isOwnerOf(request: Request, room: RoomRow, user: UserRow | null): boole
   if (user && room.host_user_id && user.id === room.host_user_id) return true;
   const token = request.headers.get("x-host-token");
   return !!token && token === room.host_token;
+}
+
+/**
+ * 방을 지울 수 있는지. 되살릴 수 없으니 진행자 링크나 추가된 호스트로는 안 되고, 방을 만든 회원 본인만 된다.
+ * 만든 회원이 적혀 있지 않은 예전 방만 진행자 토큰(만든 기기)으로 지운다.
+ */
+function canDeleteRoom(request: Request, room: RoomRow, user: UserRow | null): boolean {
+  return room.host_user_id ? user?.id === room.host_user_id : isOwnerOf(request, room, user);
 }
 
 /** 진행 권한: 만든 사람, 진행자 링크를 연 기기, 호스트로 추가된 회원(방에 참가하지 않아도 된다) */
@@ -676,6 +685,7 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
     room: info,
     isHost,
     isOwner,
+    canDelete: canDeleteRoom(request, room, user),
     me: me
       ? { nickname: me.nickname, entries: entries.filter((e) => e.participant_id === me.id).map((e) => toSong(e)) }
       : null,
@@ -851,6 +861,25 @@ async function setCohost(env: Env, request: Request, room: RoomRow, participantI
   if (!body.isHost) return removeHost(env, request, room, p.user_id ? `u-${p.user_id}` : `p-${p.id}`);
   await env.DB.prepare("UPDATE participants SET is_host = 1 WHERE id = ? AND room_id = ?").bind(p.id, room.id).run();
   return json(await buildState(env, request, room));
+}
+
+// ---------------------------------------------------------------- 방 삭제
+
+/** 방과 그 방에 딸린 것을 모두 지운다. 관리자 화면과 방을 만든 사람이 같이 쓴다. */
+async function deleteRoomRows(env: Env, roomId: string): Promise<void> {
+  await env.DB.batch([
+    ...["room_playlists", "matches", "entries", "participants", "room_hosts"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE room_id = ?`).bind(roomId)),
+    env.DB.prepare("DELETE FROM rooms WHERE id = ?").bind(roomId),
+  ]);
+}
+
+async function deleteOwnRoom(env: Env, request: Request, room: RoomRow): Promise<Response> {
+  if (!canDeleteRoom(request, room, await getUser(env, request))) throw new HttpError(403, "방을 만든 사람만 지울 수 있어요.");
+  // 실수로 지우지 않게 방 이름을 한 번 더 받는다
+  const body = await readBody<{ confirmTitle: string }>(request);
+  if (typeof body.confirmTitle !== "string" || !sameTitle(body.confirmTitle, room.title)) throw new HttpError(400, "방 이름을 똑같이 적어야 지울 수 있어요.");
+  await deleteRoomRows(env, room.id);
+  return json({ ok: true });
 }
 
 // ---------------------------------------------------------------- 호스트: 공개, 시작, 다시 받기
@@ -1149,14 +1178,7 @@ async function handleAdmin(request: Request, env: Env, parts: string[], method: 
     // 실수로 다른 방을 지우지 않게 방 코드를 한 번 더 받는다
     const body = await readBody<{ confirmCode: string }>(request);
     if (String(body.confirmCode ?? "").toUpperCase() !== room.code) throw new HttpError(400, "지울 방의 코드를 정확히 넣어 주세요.");
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM room_playlists WHERE room_id = ?").bind(room.id),
-      env.DB.prepare("DELETE FROM matches WHERE room_id = ?").bind(room.id),
-      env.DB.prepare("DELETE FROM entries WHERE room_id = ?").bind(room.id),
-      env.DB.prepare("DELETE FROM participants WHERE room_id = ?").bind(room.id),
-      env.DB.prepare("DELETE FROM room_hosts WHERE room_id = ?").bind(room.id),
-      env.DB.prepare("DELETE FROM rooms WHERE id = ?").bind(room.id),
-    ]);
+    await deleteRoomRows(env, room.id);
     return json({ ok: true });
   }
   if (action === "host-link" && method === "POST") {
@@ -1248,6 +1270,7 @@ async function handleApi(request: Request, env: Env, url: URL, ctx: ExecutionCon
 
   if (action === "playlists" && method === "POST") return makePlaylists(env, request, room, ctx);
   if (!action && method === "PATCH") return updateRoom(env, request, room);
+  if (!action && method === "DELETE") return deleteOwnRoom(env, request, room);
   if (action === "join" && method === "POST") return join(env, request, room);
   if (action === "preview" && method === "POST") return preview(env, request, room);
   if (action === "entries" && parts.length === 3 && method === "POST") return addEntry(env, request, room);

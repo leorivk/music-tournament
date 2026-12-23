@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { RoomSummary } from "../../shared/types";
 import { LineFigure } from "../components/LineFigure";
 import { ProfileBar } from "../components/ProfileBar";
-import { createRoom, roomHue, STATUS_LABEL, useRooms } from "../rooms";
+import { clearHomeNotice, createRoom, homeNotice, roomHue, STATUS_LABEL, useRooms } from "../rooms";
 import { Link } from "../router";
 import { useProfile } from "../api";
 import { fillThumb } from "../thumb";
@@ -14,7 +14,32 @@ import { openNewRoom } from "../components/NewRoomDialog";
 export default function Lobby() {
   const rooms = useRooms();
   const wide = useWide();
-  return wide ? <LobbyWide rooms={rooms} /> : <LobbyNarrow rooms={rooms} />;
+  return (
+    <>
+      {wide ? <LobbyWide rooms={rooms} /> : <LobbyNarrow rooms={rooms} />}
+      <HomeNotice />
+    </>
+  );
+}
+
+/** 방을 지우고 돌아왔을 때 잠깐 뜨는 알림 */
+function HomeNotice() {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (!homeNotice) return;
+    // 알림 칸이 먼저 자리 잡은 뒤에 글을 넣어야 화면 읽기 프로그램이 읽는다
+    setText(homeNotice);
+    const t = window.setTimeout(() => {
+      clearHomeNotice();
+      setText("");
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div className="toast-slot" role="status" aria-live="polite">
+      {text && <div className="toast">{text}</div>}
+    </div>
+  );
 }
 
 function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {

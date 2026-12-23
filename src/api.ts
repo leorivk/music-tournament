@@ -18,6 +18,7 @@ const partKey = (code: string) => `mt:part:${code}`;
 export const tokens = {
   host: (code: string) => localStorage.getItem(hostKey(code)),
   setHost: (code: string, token: string) => localStorage.setItem(hostKey(code), token),
+  clearHost: (code: string) => localStorage.removeItem(hostKey(code)),
   part: (code: string) => localStorage.getItem(partKey(code)),
   setPart: (code: string, token: string) => localStorage.setItem(partKey(code), token),
   clearPart: (code: string) => localStorage.removeItem(partKey(code)),

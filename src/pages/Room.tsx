@@ -4,12 +4,13 @@ import type { LinkPreview, Member, PlaylistProvider, PlaylistView, RoomState, Ro
 import { api, ApiError, copyText, fmtTime, getProfile, hostLink, inviteLink, parseTimeInput, tokens } from "../api";
 import { ignoreShortcut } from "../keys";
 import { Bracket } from "../components/Bracket";
+import { DeleteRoom } from "../components/DeleteRoom";
 import { LineFigure } from "../components/LineFigure";
 import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
 import { Stage, toggleFullscreen } from "../components/Stage";
 import { TrackTable } from "../components/TrackTable";
-import { cachedRoom, clearJustCreated, justCreated, refreshRooms, roomHue, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
+import { cachedRoom, clearJustCreated, isDeleted, justCreated, refreshRooms, roomHue, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
 import { useWide } from "../useWide";
 import { checkYouTubePlayable, SongPlayer } from "../players";
 import { Link } from "../router";
@@ -38,6 +39,7 @@ function readStateCache(code: string): RoomState | null {
   }
 }
 function writeStateCache(code: string, s: RoomState) {
+  if (isDeleted(code)) return;
   try {
     sessionStorage.setItem(stateKey(code), JSON.stringify(s));
   } catch {
@@ -155,7 +157,7 @@ export default function Room({ code }: { code: string }) {
   }, [decided, lastWinner]);
 
   // 호스트가 PC에서 진행할 땐 왼쪽 방 목록을 접고 무대처럼 크게 보여 준다
-  const stageMode = wideScreen && status === "playing" && !!state?.isHost;
+  const stageMode = wideScreen && status === "playing" && !!state?.isHost && !loadError;
   useEffect(() => {
     document.body.classList.toggle("stage-mode", stageMode);
     return () => document.body.classList.remove("stage-mode");
@@ -437,6 +439,7 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
         </button>{" "}
         이 링크는 진행자 전용이에요. 단톡방에는 방 주소(참가 링크)를 보내 주세요.
       </p>}
+      {state.canDelete && <DeleteRoom state={state} />}
     </div>
   );
 }

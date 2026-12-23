@@ -644,6 +644,11 @@ a.room-item:hover { background: #2a2a2a; }
 .host-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 52px; }
 .host-name { min-width: 0; font-weight: 700; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .host-add { margin-top: 0.5rem; }
+/* 설정 맨 아래: 방 삭제 (만든 사람에게만) */
+.delete-room { border-top: 1px solid #2a2a2a; padding-top: 1rem; }
+.delete-room form { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; border-radius: 8px; background: var(--card); max-width: 560px; }
+.delete-room p { margin: 0; overflow-wrap: anywhere; }
+.delete-room label { display: flex; flex-direction: column; gap: 0.35rem; }
 .member-picker { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.75rem; padding: 1rem; border-radius: 8px; background: var(--card); max-width: 560px; }
 .member-picker:focus { outline: none; }
 .member-picker .hint { margin: 0; }

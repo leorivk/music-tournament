@@ -25,6 +25,8 @@ function readCache(): RoomSummary[] | null {
 }
 
 let rooms: RoomSummary[] | null = readCache();
+// 이 탭에서 지운 방. 지우기 전에 떠난 요청이 늦게 돌아와도 목록에 다시 나타나지 않게 한다.
+const deleted = new Set<string>();
 const listeners = new Set<(r: RoomSummary[] | null) => void>();
 let timer: number | undefined;
 
@@ -41,16 +43,20 @@ export function takePreloaded<K extends keyof Preloaded>(key: K): Preloaded[K] {
 export async function refreshRooms() {
   try {
     const pre = takePreloaded("rooms");
-    rooms = (pre && (await pre)) || (await api<RoomSummary[]>("/rooms"));
-    try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify(rooms));
-    } catch {
-      /* 저장 공간이 없으면 그냥 넘어간다 */
-    }
-    listeners.forEach((f) => f(rooms));
+    publish((pre && (await pre)) || (await api<RoomSummary[]>("/rooms")));
   } catch {
     /* 다음에 다시 */
   }
+}
+
+function publish(next: RoomSummary[]) {
+  rooms = next.filter((r) => !deleted.has(r.code));
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(rooms));
+  } catch {
+    /* 저장 공간이 없으면 그냥 넘어간다 */
+  }
+  listeners.forEach((f) => f(rooms));
 }
 
 /** 방 목록에 이 방이 있으면 미리 그릴 때 쓴다 */
@@ -87,6 +93,26 @@ export async function createRoom(title: string) {
   justCreated = res.code;
   refreshRooms();
   navigate(`/r/${res.code}`);
+}
+
+export const isDeleted = (code: string) => deleted.has(code);
+
+/** 방을 지운 뒤 방 목록 화면에 한 번 띄울 알림 */
+export let homeNotice = "";
+export function clearHomeNotice() {
+  homeNotice = "";
+}
+
+/** 내가 만든 방을 지우고 방 목록으로 간다. 이 기기에 남은 그 방의 흔적도 지운다. */
+export async function deleteRoom(code: string, title: string, confirmTitle: string) {
+  await api(`/rooms/${code}`, { method: "DELETE", body: { confirmTitle }, room: code });
+  deleted.add(code);
+  tokens.clearHost(code);
+  tokens.clearPart(code);
+  for (const key of Object.keys(sessionStorage)) if (key.startsWith(`mt:state:${code}:`)) sessionStorage.removeItem(key);
+  publish(rooms ?? []);
+  homeNotice = `'${title}' 방을 지웠어요`;
+  navigate("/", true);
 }
 
 /** 방마다 고정된 헤더 색 (스포티파이처럼 방마다 다른 그라데이션) */

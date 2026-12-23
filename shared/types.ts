@@ -106,6 +106,8 @@ export interface RoomState {
   isHost: boolean;
   /** 만든 사람이거나 진행자 링크를 연 기기인지 */
   isOwner: boolean;
+  /** 방을 지울 수 있는지: 방을 만든 회원 본인만 */
+  canDelete: boolean;
   me: { nickname: string; entries: Song[] } | null;
   participants: Participant[];
   hosts: RoomHost[];
