@@ -1,6 +1,6 @@
 import { fillThumb } from "../thumb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { LinkPreview, PlaylistProvider, PlaylistView, RoomState, RoomStatus, Song } from "../../shared/types";
+import type { LinkPreview, Member, PlaylistProvider, PlaylistView, RoomState, RoomStatus, Song } from "../../shared/types";
 import { api, ApiError, copyText, fmtTime, getProfile, hostLink, inviteLink, parseTimeInput, tokens } from "../api";
 import { ignoreShortcut } from "../keys";
 import { Bracket } from "../components/Bracket";
@@ -433,37 +433,127 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
   );
 }
 
-/** 참가자를 호스트로 지정하고 해제한다. 방을 만든 사람은 항상 호스트다. */
+/** 지금 호스트를 보여 주고, 회원 중에서 여러 명을 한 번에 추가하거나 한 명씩 뺀다. 방을 만든 사람은 항상 호스트다. */
 function Hosts({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
-  const set = async (id: string, nickname: string, isHost: boolean) => {
-    if (await act(`/participants/${id}`, { isHost }, "PATCH")) flash(isHost ? `${nickname} 님도 이제 호스트예요` : `${nickname} 님을 호스트에서 뺐어요`);
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const hosts = state.hosts ?? [];
+  const close = () => {
+    setAdding(false);
+    window.setTimeout(() => addButton.current?.focus(), 0);
+  };
+  const add = async (picked: Member[]) => {
+    if (!(await act("/hosts", { userIds: picked.map((m) => m.id) }))) return;
+    flash(`${picked[0].nickname} 님${picked.length > 1 ? ` 외 ${picked.length - 1}명` : ""}을 호스트로 추가했어요`);
+    close();
   };
   return (
     <section className="hosts" aria-labelledby="hosts-title">
-      <h3 id="hosts-title">호스트</h3>
-      <p className="hint">지정하면 그 사람 기기에도 진행 버튼이 보여요. 본명은 보이지 않아요.</p>
+      <h3 id="hosts-title">호스트 {hosts.length}명</h3>
       <ul className="host-list">
-        {state.participants.map((p) => (
-          <li key={p.nickname}>
-            <span className="host-name">
-              {p.nickname} {p.realName && <span className="muted">{p.realName}</span>}
-            </span>
-            {p.role === "creator" ? (
+        {hosts.map((h, i) => (
+          <li key={h.id ?? i}>
+            <span className="host-name">{h.nickname}</span>
+            {h.creator ? (
               <span className="muted small">방 만든 사람</span>
-            ) : p.id ? (
+            ) : h.id ? (
               <button
-                className={p.role ? "ghost small" : "small"}
+                className="ghost small"
                 disabled={busy}
-                onClick={() => set(p.id!, p.nickname, !p.role)}
-                aria-label={`${p.nickname} ${p.role ? "호스트 해제" : "호스트로 지정"}`}
+                onClick={async () => (await act(`/hosts/${h.id}`, undefined, "DELETE")) && flash(`${h.nickname} 님을 호스트에서 뺐어요`)}
+                aria-label={`${h.nickname} 호스트 해제`}
               >
-                {p.role ? "호스트 해제" : "호스트로 지정"}
+                해제
               </button>
             ) : null}
           </li>
         ))}
       </ul>
+      {adding ? (
+        <MemberPicker code={state.room.code} busy={busy} onAdd={add} onClose={close} />
+      ) : (
+        <button ref={addButton} className="outline host-add" onClick={() => setAdding(true)}>
+          호스트 추가
+        </button>
+      )}
     </section>
+  );
+}
+
+function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: boolean; onAdd: (m: Member[]) => void; onClose: () => void }) {
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // 누른 버튼이 사라지므로 포커스를 이 칸으로 옮긴다
+    box.current?.focus();
+    let gone = false;
+    api<Member[]>(`/rooms/${code}/members`, { room: code })
+      .then((m) => !gone && setMembers(m))
+      .catch((err) => !gone && setError((err as Error).message));
+    return () => {
+      gone = true;
+    };
+  }, [code]);
+
+  const candidates = useMemo(() => (members ?? []).filter((m) => !m.isHost), [members]);
+  // 닉네임이 같은 회원은 가입한 날로 구별한다
+  const same = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const m of members ?? []) n.set(m.nickname, (n.get(m.nickname) ?? 0) + 1);
+    return n;
+  }, [members]);
+  const q = query.trim().toLowerCase();
+  const shown = q ? candidates.filter((m) => `${m.nickname} ${m.realName ?? ""}`.toLowerCase().includes(q)) : candidates;
+  const chosen = candidates.filter((m) => picked.includes(m.id));
+
+  return (
+    <div className="member-picker" ref={box} tabIndex={-1} role="group" aria-label="호스트로 추가할 회원">
+      <p className="hint">고른 사람이 이 방을 열면 진행 버튼이 보여요. 방에 참가하지 않았어도 돼요.</p>
+      {error && <p className="error">{error}</p>}
+      {!members && !error && <p className="muted small">회원을 불러오는 중…</p>}
+      {members && candidates.length === 0 && <p className="muted small">추가할 회원이 없어요. 모두 이미 호스트예요.</p>}
+      {candidates.length > 8 && (
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="닉네임으로 찾기" aria-label="회원 찾기" autoComplete="off" />
+      )}
+      {candidates.length > 0 && (
+        <ul className="member-list">
+          {shown.map((m) => (
+            <li key={m.id}>
+              <label className="member">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(m.id)}
+                  onChange={(e) => setPicked((cur) => (e.target.checked ? [...cur, m.id] : cur.filter((x) => x !== m.id)))}
+                />
+                <span className="member-name">
+                  {m.nickname} {m.realName && <span className="muted">{m.realName}</span>}
+                </span>
+                <span className="member-note">
+                  {[
+                    m.joined ? "이 방 참가" : "",
+                    (same.get(m.nickname) ?? 0) > 1 ? `${new Date(m.since).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })} 가입, 방 ${m.roomCount}개` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </label>
+            </li>
+          ))}
+          {shown.length === 0 && <li className="muted small member-none">찾는 회원이 없어요.</li>}
+        </ul>
+      )}
+      <div className="row wrap">
+        <button className="primary" disabled={busy || chosen.length === 0} onClick={() => onAdd(chosen)}>
+          {chosen.length ? `${chosen.length}명 호스트로 추가` : "추가할 사람을 골라 주세요"}
+        </button>
+        <button className="ghost" onClick={onClose}>
+          취소
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -700,6 +790,9 @@ function People({ state, flash }: { state: RoomState; flash: (m: string) => void
           </li>
         ))}
       </ul>
+      {(state.hosts ?? []).some((h) => !h.joined) && (
+        <p className="hint">호스트: {(state.hosts ?? []).map((h) => h.nickname).join(", ")}</p>
+      )}
       {alone && <p className="invite-hint">친구에게 방 주소를 보내면 같이 곡을 모을 수 있어요.</p>}
       {/* 호스트는 위 호스트 칸에 참가 링크 버튼이 있다 */}
       {!state.isHost && (

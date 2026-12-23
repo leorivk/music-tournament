@@ -117,7 +117,7 @@ function RoomRows({ rooms }: { rooms: RoomSummary[] }) {
           <div className="grow left-text min0">
             <div className="room-title">
               <span className="room-title-text">{r.title}</span>
-              {!r.isHost && r.joined && <span className="pill">참가 중</span>}
+              {r.cohost ? <span className="pill">호스트</span> : !r.isHost && r.joined && <span className="pill">참가 중</span>}
             </div>
             <div className="muted small ellipsis">
               {r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님의 방` : "만든 사람 정보 없음"} · {r.participantCount}명 · 곡 {r.entryCount}개
@@ -207,7 +207,7 @@ function RoomCard({ room: r }: { room: RoomSummary }) {
       <div className="room-card-sub">
         <span className={`status-${r.status}`}>{STATUS_LABEL[r.status]}</span> · 곡 {r.entryCount}개
       </div>
-      <div className="room-card-sub">{r.isHost ? "내 방" : r.joined ? `참가 중 · ${r.hostName ?? ""} 님의 방` : r.hostName ? `${r.hostName} 님의 방` : "\u00a0"}</div>
+      <div className="room-card-sub">{r.isHost ? "내 방" : r.cohost ? `호스트 · ${r.hostName ?? ""} 님의 방` : r.joined ? `참가 중 · ${r.hostName ?? ""} 님의 방` : r.hostName ? `${r.hostName} 님의 방` : "\u00a0"}</div>
     </Link>
   );
 }

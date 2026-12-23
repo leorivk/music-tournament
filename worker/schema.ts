@@ -47,11 +47,13 @@ const ALTERS = [
     url TEXT, error TEXT, lease_until INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, PRIMARY KEY (room_id, provider))`,
   // 방을 만든 사람 말고도 호스트로 지정된 참가자
   "ALTER TABLE participants ADD COLUMN is_host INTEGER NOT NULL DEFAULT 0",
+  // 회원 중에서 고른 호스트. 방에 참가하지 않은 사람도 될 수 있다. (위 is_host로 지정된 사람도 그대로 호스트다)
+  "CREATE TABLE IF NOT EXISTS room_hosts (room_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (room_id, user_id))",
 ];
 
 // 표를 고칠 때마다 올린다. DB에 적힌 번호가 같으면 위 문장들을 다시 돌리지 않는다
 // (워커가 새로 뜰 때마다 DB를 스무 번 가까이 오가던 것을 한 번으로 줄인다).
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 let ready: Promise<void> | null = null;
 
