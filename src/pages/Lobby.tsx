@@ -132,15 +132,11 @@ function RoomRows({ rooms }: { rooms: RoomSummary[] }) {
 }
 
 function LobbyWide({ rooms }: { rooms: RoomSummary[] | null }) {
-  const profile = useProfile();
   const open = rooms?.filter((r) => r.status !== "finished") ?? [];
   const done = rooms?.filter((r) => r.status === "finished") ?? [];
   return (
     <main className="page home">
-      <header className="home-head">
-        <h1 className="home-greet">{profile ? `${profile.nickname}님, ${greeting()}` : greeting()}</h1>
-        <p className="muted">각자 좋아하는 노래를 내고, 다 같이 1:1로 골라 최애곡을 뽑아요.</p>
-      </header>
+      <h1 className="sr-only">방 목록</h1>
 
       {rooms === null ? (
         <section className="home-section" aria-busy="true" aria-label="방 목록을 불러오는 중">
@@ -182,14 +178,6 @@ function LobbyWide({ rooms }: { rooms: RoomSummary[] | null }) {
       )}
     </main>
   );
-}
-
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 5) return "늦은 밤이에요";
-  if (h < 12) return "좋은 아침이에요";
-  if (h < 18) return "좋은 오후예요";
-  return "좋은 저녁이에요";
 }
 
 function RoomCard({ room: r }: { room: RoomSummary }) {

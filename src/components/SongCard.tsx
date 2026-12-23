@@ -4,7 +4,7 @@ import { fmtTime } from "../api";
 import { fillThumb } from "../thumb";
 
 export function PlatformBadge({ platform }: { platform: Song["platform"] }) {
-  return <span className={`badge badge-${platform}`}>{platform === "youtube" ? "YouTube" : "Spotify"}</span>;
+  return <span className="badge">{platform === "youtube" ? "YouTube" : "Spotify"}</span>;
 }
 
 export function SongCard({ song, children, tag }: { song: Song; children?: ReactNode; tag?: ReactNode }) {
@@ -16,8 +16,8 @@ export function SongCard({ song, children, tag }: { song: Song; children?: React
           {song.title}
         </div>
         <div className="song-sub">
-          <PlatformBadge platform={song.platform} />
           {song.artist && <span>{song.artist}</span>}
+          <PlatformBadge platform={song.platform} />
           {song.platform === "youtube" && song.startSeconds > 0 && <span>{fmtTime(song.startSeconds)}부터</span>}
         </div>
         {song.submitter && <div className="submitter">{song.submitter}</div>}
