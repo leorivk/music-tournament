@@ -9,6 +9,29 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
+      // 화면 확인용 가짜 자료 (이 가지에만 있고 main에는 올리지 않는다)
+      (function () {
+        if (!location.search.includes("mock=1")) return;
+        localStorage.setItem("mt:user", JSON.stringify({ token: "mock", realName: "가나다", nickname: "진행자" }));
+        localStorage.removeItem("mt:rooms");
+        var names = ["민트초코", "새벽라디오", "LP수집가", "아주아주긴닉네임을쓰는회원이에요", "BG", "하늘", "하늘", "재즈바", "춤추는고래", "CH", "빅D", "올드팝"];
+        var hosts = [{ id: "u-0", nickname: "진행자", creator: true, joined: true }];
+        var M = names.map(function (n, i) { return { id: "m" + i, nickname: n, realName: "회원" + i, joined: i < 4, isHost: false, since: 1797000000000 + i * 86400000, roomCount: i % 3 }; });
+        var state = function () { return { room: { code: "MOCK22", title: "화면 확인", perPerson: 3, maxSize: 32, clipSeconds: 60, showSubmitters: false, status: "collecting", participantCount: 5, entryCount: 12 }, isHost: true, isOwner: true, me: { nickname: "진행자", entries: [] },
+          participants: [{ id: "p", nickname: "진행자", realName: "가나다", count: 0, role: "creator" }].concat(M.slice(0, 4).map(function (m) { return { id: m.id, nickname: m.nickname, realName: m.realName, count: 3, role: m.isHost ? "host" : null }; })),
+          hosts: hosts, songs: null, bracket: null, canReopen: false, playlists: [], playlistOptions: null }; };
+        localStorage.setItem("mt:host:MOCK22", "mock");
+        window.fetch = function (url, o) {
+          var d = state(), m = (o && o.method) || "GET";
+          if (/\/members$/.test(url)) d = M;
+          else if (/\/hosts$/.test(url)) { JSON.parse(o.body).userIds.forEach(function (id) { var x = M.find(function (q) { return q.id === id; }); x.isHost = true; hosts = hosts.concat({ id: "u-" + id, nickname: x.nickname, creator: false, joined: x.joined }); }); d = state(); }
+          else if (/\/hosts\/u-/.test(url)) { var id = url.split("/u-")[1]; M.find(function (q) { return q.id === id; }).isHost = false; hosts = hosts.filter(function (h) { return h.id !== "u-" + id; }); d = state(); }
+          else if (/\/rooms$/.test(url)) d = [{ code: "MOCK22", title: "화면 확인", status: "collecting", hostName: "진행자", participantCount: 5, entryCount: 12, joined: true, isHost: true, cohost: false, createdAt: 1, cover: null }];
+          return Promise.resolve(new Response(JSON.stringify(d), { status: 200, headers: { "content-type": "application/json" } }));
+        };
+      })();
+    </script>
+    <script>
       // 자바스크립트 묶음을 받는 동안 방 목록과 방 상태를 미리 불러 둔다 (src/rooms.ts의 takePreloaded가 받아 쓴다)
       (function () {
         try {
