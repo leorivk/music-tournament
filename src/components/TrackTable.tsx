@@ -8,39 +8,36 @@ import { PlatformBadge } from "./SongCard";
 // 낸 사람 열은 서버가 낸 사람(닉네임)을 보내 준 경우에만 생긴다. 본명은 여기 나오지 않는다.
 export interface TrackRow {
   song: Song;
-  /** 결과 화면의 '우승', '8강' 같은 표시 */
-  tag?: ReactNode;
   /** 맨 오른쪽 버튼(빼기 등) */
   action?: ReactNode;
-  /** # 열에 순서 대신 보여 줄 값(결과의 순위처럼 같은 번호가 나올 수 있을 때) */
+  /** 첫 열에 번호 대신 보여 줄 값(결과 화면의 '우승', '공동 3위') */
   no?: ReactNode;
+  /** 우승곡 */
+  top?: boolean;
 }
 
-export function TrackTable({ rows, tagLabel }: { rows: TrackRow[]; tagLabel?: string }) {
+export function TrackTable({ rows, noLabel }: { rows: TrackRow[]; noLabel?: string }) {
   const showSubmitter = rows.some((r) => r.song.submitter);
-  const showTag = rows.some((r) => r.tag);
   // 버튼이 있는 표에만 마지막 열을 둔다. '정말 빼기'를 펼쳐도 다른 열이 밀리지 않게 너비를 고정한다.
   const showAction = rows.some((r) => r.action);
-  // 번호 · 제목 · 아티스트 · (낸 사람) · (결과) · 길이 · 버튼
+  // 번호 · 제목 · 아티스트 · (낸 사람) · 길이 · 버튼
   const template = [
-    "2.5rem",
+    noLabel ? "6.5rem" : "2.5rem",
     "minmax(0, 3fr)",
     "minmax(0, 1.5fr)",
     showSubmitter ? "minmax(0, 1fr)" : "",
-    showTag ? "6.5rem" : "",
     "4rem",
     showAction ? "10.5rem" : "",
   ]
     .filter(Boolean)
     .join(" ");
   return (
-    <div className="track-table" role="table" style={{ "--cols": template } as React.CSSProperties}>
+    <div className={`track-table${noLabel ? " ranked" : ""}`} role="table" style={{ "--cols": template } as React.CSSProperties}>
       <div className="track-head" role="row">
-        <span role="columnheader">#</span>
+        <span role="columnheader">{noLabel ?? "#"}</span>
         <span role="columnheader">제목</span>
         <span role="columnheader">아티스트</span>
         {showSubmitter && <span role="columnheader">낸 사람</span>}
-        {showTag && <span role="columnheader">{tagLabel ?? ""}</span>}
         <span role="columnheader" className="num">
           길이
         </span>
@@ -50,9 +47,9 @@ export function TrackTable({ rows, tagLabel }: { rows: TrackRow[]; tagLabel?: st
           </span>
         )}
       </div>
-      {rows.map(({ song, tag, action, no }, i) => (
+      {rows.map(({ song, action, no, top }, i) => (
         <div key={song.id} className="track-row" role="row">
-          <span className="track-no" role="cell">
+          <span className={`track-no${top ? " top" : ""}`} role="cell">
             {no ?? i + 1}
           </span>
           <span className="track-main" role="cell">
@@ -73,11 +70,6 @@ export function TrackTable({ rows, tagLabel }: { rows: TrackRow[]; tagLabel?: st
           {showSubmitter && (
             <span className="track-submitter" role="cell">
               {song.submitter ?? ""}
-            </span>
-          )}
-          {showTag && (
-            <span role="cell">
-              {tag && <span className="song-tag">{tag}</span>}
             </span>
           )}
           <span className="track-len num" role="cell">

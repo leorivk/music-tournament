@@ -114,10 +114,3 @@ export async function deleteRoom(code: string, title: string, confirmTitle: stri
   homeNotice = `'${title}' 방을 지웠어요`;
   navigate("/", true);
 }
-
-/** 방마다 고정된 헤더 색 (스포티파이처럼 방마다 다른 그라데이션) */
-export function roomHue(code: string): number {
-  let h = 0;
-  for (const c of code) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return h;
-}

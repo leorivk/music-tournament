@@ -10,7 +10,7 @@ import { fmtTime } from "../api";
 import { ignoreShortcut } from "../keys";
 
 // 호스트 진행 화면: 두 곡을 틀고, 다 같이 정한 곡을 누른다.
-// 재생 단추는 카드에만 두고, PC 아래 막대는 지금 나오는 곡과 남은 시간만 보여 준다.
+// 재생 단추와 남은 시간은 곡 카드에만 둔다.
 
 type Side = "a" | "b";
 type Progress = { elapsed: number; total: number };
@@ -139,21 +139,21 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
     <section className={`stage${wide ? "" : " stage-narrow"}`}>
       <div className="row between">
         <div className="round-label">{round ? `${round.label} · ${round.done + 1}/${round.total}` : ""}</div>
-        {wide && (
-          <p className="keys stage-keys">
-            <kbd>1</kbd> <kbd>2</kbd> 처음부터 듣기 · <kbd>Space</kbd> 멈춤 · <kbd>←</kbd> <kbd>→</kbd> 고르기 · <kbd>Z</kbd> 되돌리기 · <kbd>F</kbd> 전체 화면
-          </p>
-        )}
-        {!wide && (
+        <div className="stage-tools">
+          {wide && (
+            <p className="keys stage-keys">
+              <kbd>1</kbd> <kbd>2</kbd> 처음부터 듣기 · <kbd>Space</kbd> 멈춤 · <kbd>←</kbd> <kbd>→</kbd> 고르기 · <kbd>Z</kbd> 되돌리기 · <kbd>F</kbd> 전체 화면
+            </p>
+          )}
           <div className="row">
-            <button className="ghost" onClick={undo} disabled={busy}>
+            <button className={wide ? "" : "ghost"} onClick={undo} disabled={busy}>
               되돌리기
             </button>
-            <button className="ghost" onClick={() => setShowBracket((v) => !v)} aria-pressed={showBracket}>
+            <button className={wide ? "" : "ghost"} onClick={() => setShowBracket((v) => !v)} aria-pressed={showBracket}>
               대진표
             </button>
           </div>
-        )}
+        </div>
       </div>
 
       {pair.a && pair.b && match ? (
@@ -246,21 +246,6 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
         </div>
       )}
 
-      {wide && pair.a && pair.b && (
-        <PlayBar
-          song={pair[active]!}
-          sideLabel={`${sideName(active)} 곡`}
-          playing={playing[active]}
-          progress={progress[active]}
-          clipSeconds={clip}
-          busy={busy}
-          onToggle={() => playSide(active, false)}
-          onUndo={undo}
-          onBracket={() => setShowBracket((v) => !v)}
-          bracketOpen={showBracket}
-        />
-      )}
-
       {!wide && pair.a && pair.b && (
         <div className="pick-bar" role="group" aria-label="고르기">
           <button className={`primary big grow${bothHeard ? " nudge" : ""}`} disabled={busy} onClick={() => pick("a")}>
@@ -291,74 +276,6 @@ function ClipProgress({ progress, playing }: { progress: Progress | null; playin
         {fmtTime(elapsed)}
         {total > 0 && ` / ${fmtTime(total)}`}
       </span>
-    </div>
-  );
-}
-
-/** PC 화면 아래 재생 막대(스포티파이 데스크톱 앱처럼): 지금 나오는 곡, 멈춤/듣기, 남은 시간, 되돌리기와 대진표 */
-function PlayBar(props: {
-  song: Song;
-  sideLabel: string;
-  playing: boolean;
-  progress: Progress | null;
-  clipSeconds: number;
-  busy: boolean;
-  onToggle: () => void;
-  onUndo: () => void;
-  onBracket: () => void;
-  bracketOpen: boolean;
-}) {
-  const { song, playing, progress } = props;
-  const pct = progress && progress.total > 0 ? Math.min(100, (progress.elapsed / progress.total) * 100) : 0;
-  const barRef = useRef<HTMLDivElement>(null);
-  // 재생 바 높이를 CSS 변수로 알려 줘서, 바가 아래 내용(단축키 안내 등)을 가리지 않게 해요.
-  useEffect(() => {
-    const el = barRef.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const set = () => root.style.setProperty("--play-bar-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
-    set();
-    const ro = new ResizeObserver(set);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty("--play-bar-h");
-    };
-  }, []);
-  return (
-    <div className="play-bar" ref={barRef} role="region" aria-label="지금 나오는 곡">
-      <div className="play-now">
-        {song.thumbnail ? <img src={fillThumb(song.thumbnail)} alt="" /> : <span className="play-thumb" />}
-        <div className="play-text">
-          <div className="play-title" title={song.title}>
-            {song.title}
-          </div>
-          <div className="play-sub">
-            {playing ? `${props.sideLabel} 듣는 중` : props.sideLabel}
-            {song.artist && ` · ${song.artist}`}
-          </div>
-        </div>
-      </div>
-      <div className="play-controls">
-        <button className={`play-btn${playing ? " is-playing" : ""}`} onClick={props.onToggle} aria-label={playing ? "멈춤" : "듣기"} title={playing ? "멈춤" : "듣기"}>
-          <span aria-hidden />
-        </button>
-        <div className="play-progress">
-          <span className="num">{progress ? fmtTime(progress.elapsed) : "0:00"}</span>
-          <div className="clip-track">
-            <div className="clip-fill" style={{ width: `${pct}%` }} />
-          </div>
-          <span className="num">{progress?.total ? fmtTime(progress.total) : props.clipSeconds ? fmtTime(props.clipSeconds) : "끝까지"}</span>
-        </div>
-      </div>
-      <div className="play-side">
-        <button className="ghost small" onClick={props.onUndo} disabled={props.busy}>
-          되돌리기
-        </button>
-        <button className={`ghost small${props.bracketOpen ? " on" : ""}`} onClick={props.onBracket} aria-pressed={props.bracketOpen}>
-          대진표
-        </button>
-      </div>
     </div>
   );
 }

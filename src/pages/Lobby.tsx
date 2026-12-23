@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { RoomSummary } from "../../shared/types";
 import { LineFigure } from "../components/LineFigure";
 import { ProfileBar } from "../components/ProfileBar";
-import { clearHomeNotice, createRoom, homeNotice, roomHue, STATUS_LABEL, useRooms } from "../rooms";
+import { clearHomeNotice, createRoom, homeNotice, STATUS_LABEL, useRooms } from "../rooms";
 import { Link } from "../router";
 import { useProfile } from "../api";
 import { fillThumb } from "../thumb";
@@ -211,7 +211,7 @@ function RoomCard({ room: r }: { room: RoomSummary }) {
       {r.cover ? (
         <img className="room-card-cover" src={fillThumb(r.cover)} alt="" loading="lazy" />
       ) : (
-        <div className="room-card-cover blank" style={{ "--hue": roomHue(r.code) } as React.CSSProperties}>
+        <div className="room-card-cover blank">
           <img src="/logo.png" alt="" />
         </div>
       )}

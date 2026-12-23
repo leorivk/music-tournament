@@ -10,7 +10,7 @@ import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
 import { Stage, toggleFullscreen } from "../components/Stage";
 import { TrackTable } from "../components/TrackTable";
-import { cachedRoom, clearJustCreated, isDeleted, justCreated, refreshRooms, roomHue, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
+import { cachedRoom, clearJustCreated, isDeleted, justCreated, refreshRooms, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
 import { tidySong } from "../songText";
 import { useWide } from "../useWide";
 import { checkYouTubePlayable, SongPlayer } from "../players";
@@ -213,6 +213,7 @@ export default function Room({ code }: { code: string }) {
   // 호스트가 진행 중일 땐 TV에 띄우기 좋게 곡에만 집중하는 화면으로
   const focus = room.status === "playing" && isHost;
   const wide = focus || room.status === "finished";
+  const ended = room.status === "finished" && !!state.bracket?.champion;
 
   return (
     <main className={`page${wide ? " wide" : " narrow"}${focus ? " focus" : ""}`}>
@@ -234,8 +235,8 @@ export default function Room({ code }: { code: string }) {
             </button>
           </div>
         </header>
-      ) : room.status === "finished" && state.bracket?.champion ? (
-        <WinnerHero state={state} act={act} busy={busy} flash={flash} wide={wideScreen} celebrate={celebrate} />
+      ) : ended ? (
+        <WinnerHero state={state} act={act} busy={busy} flash={flash} wide={wideScreen} celebrate={celebrate} settingsOpen={menuOpen} onSettings={() => setMenuOpen((v) => !v)} />
       ) : wideScreen ? (
         <RoomBand state={state} stepIndex={stepIndex} />
       ) : (
@@ -264,7 +265,13 @@ export default function Room({ code }: { code: string }) {
         </header>
       )}
 
-      {isHost && (!focus || menuOpen) && <HostBar state={state} act={act} busy={busy} flash={flash} />}
+      {/* 끝난 방의 설정은 우승 화면의 '설정' 버튼으로 연다 */}
+      {isHost && ended && menuOpen && (
+        <section className="card settings-card">
+          <Settings state={state} act={act} busy={busy} flash={flash} />
+        </section>
+      )}
+      {isHost && !ended && (!focus || menuOpen) && <HostBar state={state} act={act} busy={busy} flash={flash} />}
 
       {room.status === "collecting" && (
         <div className="collect-cols">
@@ -288,7 +295,12 @@ export default function Room({ code }: { code: string }) {
 
 // ---------------------------------------------------------------- PC 화면의 방 머리
 
-/** 스포티파이 플레이리스트 머리처럼: 방마다 다른 색 그라데이션, 표지, 큰 방 이름, 단계 */
+/** 머리 배경: 표지를 크게 흐려서 깐다. 색은 언제나 그 방의 곡에서 나온다. 표지가 없으면 무채색 그대로. */
+function BandArt({ src }: { src?: string }) {
+  return src ? <div className="band-art" style={{ backgroundImage: `url("${src}")` }} aria-hidden /> : null;
+}
+
+/** 스포티파이 플레이리스트 머리처럼: 표지에서 온 배경, 표지, 큰 방 이름, 단계 */
 function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number }) {
   const { room } = state;
   const rooms = useRooms();
@@ -299,7 +311,8 @@ function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number })
   const source = room.status === "collecting" ? [] : champion ? [champion] : (state.songs ?? []);
   const covers = source.map((s) => s.thumbnail).filter((t): t is string => !!t).slice(0, 4).map(fillThumb);
   return (
-    <header className="band" style={{ "--hue": roomHue(room.code) } as React.CSSProperties}>
+    <header className="band">
+      <BandArt src={covers[0]} />
       {covers.length >= 4 ? (
         <div className="band-cover mosaic" aria-hidden>
           {covers.map((c, i) => (
@@ -997,7 +1010,7 @@ function Confetti() {
 // ---------------------------------------------------------------- 끝난 방의 머리 = 우승 화면
 
 /** 끝난 방은 방 머리를 우승곡으로 채운다: 큰 표지와 큰 곡 이름, 그 위에 작게 "방 이름 · 우승". */
-function WinnerHero({ state, act, busy, flash, wide, celebrate }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void; wide: boolean; celebrate: boolean }) {
+function WinnerHero({ state, act, busy, flash, wide, celebrate, settingsOpen, onSettings }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void; wide: boolean; celebrate: boolean; settingsOpen: boolean; onSettings: () => void }) {
   const { room } = state;
   const songs = useSongMap(state);
   const rooms = useRooms();
@@ -1013,7 +1026,8 @@ function WinnerHero({ state, act, busy, flash, wide, celebrate }: { state: RoomS
   const owner = state.isOwner || summary?.isHost ? "내 방" : summary?.hostName ? `${summary.hostName} 님의 방` : cachedRoom(room.code)?.hostName ? `${cachedRoom(room.code)!.hostName} 님의 방` : null;
 
   return (
-    <header className={`winner-hero${wide ? " band" : " narrow"}`} style={{ "--hue": roomHue(room.code) } as React.CSSProperties} key={champion.id}>
+    <header className={`winner-hero${wide ? " band" : " narrow"}`} key={champion.id}>
+      <BandArt src={champion.thumbnail ? fillThumb(champion.thumbnail) : undefined} />
       {celebrate && <Confetti />}
       {!wide && (
         <div className="row between winner-top">
@@ -1049,10 +1063,15 @@ function WinnerHero({ state, act, busy, flash, wide, celebrate }: { state: RoomS
           ) : (
             !state.isHost && <p className="winner-note">누가 낸 곡인지는 호스트가 공개하면 보여요.</p>
           )}
-          {canReveal && (
+          {state.isHost && (
             <div className="row wrap champion-actions">
-              <button className="primary" disabled={busy} onClick={revealSubmitters}>
-                누가 냈는지 공개하기
+              {canReveal && (
+                <button className="primary" disabled={busy} onClick={revealSubmitters}>
+                  누가 냈는지 공개하기
+                </button>
+              )}
+              <button onClick={onSettings} aria-expanded={settingsOpen}>
+                {settingsOpen ? "설정 닫기" : "설정"}
               </button>
             </div>
           )}
@@ -1080,7 +1099,7 @@ function Result({ state, act, busy }: { state: RoomState; act: Act; busy: boolea
         <>
           <section className="band-body">
             <h2 className="section-title">전체 순위</h2>
-            <TrackTable rows={ranked.map((r) => ({ song: r.song, tag: r.label, no: r.rank ?? "-" }))} tagLabel="순위" />
+            <TrackTable rows={ranked.map((r) => ({ song: r.song, no: r.label, top: r.rank === 1 }))} noLabel="순위" />
           </section>
           {b && (
             <section className="band-body">
@@ -1095,7 +1114,7 @@ function Result({ state, act, busy }: { state: RoomState; act: Act; busy: boolea
             <h3>전체 순위</h3>
             <div className="song-list">
               {ranked.map((r) => (
-                <SongCard key={r.song.id} song={r.song} tag={r.label} />
+                <SongCard key={r.song.id} song={r.song} tag={r.label} top={r.rank === 1} />
               ))}
             </div>
           </section>
@@ -1124,9 +1143,7 @@ function Playlists({ state, act, busy }: { state: RoomState; act: Act; busy: boo
     const l = byProvider(p);
     return options?.[p] === "ready" && (!l || l.stale);
   });
-  const [picked, setPicked] = useState<PlaylistProvider[]>([]);
   const [spotifyPublic, setSpotifyPublic] = useState(false);
-  useEffect(() => setPicked((cur) => cur.filter((p) => choosable.includes(p))), [choosable.join()]);
 
   if (!isHost && !lists.length) return null;
   const nothingConnected = isHost && options && !Object.values(options).some((v) => v === "ready");
@@ -1164,26 +1181,17 @@ function Playlists({ state, act, busy }: { state: RoomState; act: Act; busy: boo
           <p className="muted small">결과를 1위부터 순서대로 담아요. 다른 곳에서 낸 곡은 제목으로 찾아 넣어요.</p>
           <div className="row wrap">
             {choosable.map((p) => (
-              <label key={p} className="check">
-                <input
-                  type="checkbox"
-                  checked={picked.includes(p)}
-                  onChange={(e) => setPicked((cur) => (e.target.checked ? [...cur, p] : cur.filter((x) => x !== p)))}
-                />
-                {PL_LABEL[p]}
-              </label>
+              <button key={p} disabled={busy} onClick={() => make([p])}>
+                {PL_LABEL[p]}에 만들기
+              </button>
             ))}
           </div>
-          {picked.includes("spotify") && (
+          {choosable.includes("spotify") && (
             <label className="check small">
               <input type="checkbox" checked={spotifyPublic} onChange={(e) => setSpotifyPublic(e.target.checked)} />
-              스포티파이 플레이리스트를 공개로 만들기 (공개해야 다른 사람도 링크로 열 수 있어요)
+              스포티파이는 공개로 만들기 (공개해야 다른 사람도 링크로 열 수 있어요)
             </label>
           )}
-          {picked.length === 0 && <p className="disabled-reason">담을 곳을 하나 이상 골라 주세요.</p>}
-          <button className="primary left" disabled={busy || picked.length === 0} onClick={() => make(picked)}>
-            플레이리스트 만들기
-          </button>
         </div>
       )}
       {isHost && options && choosable.length === 0 && lists.length < 2 && (
@@ -1249,7 +1257,7 @@ function RoomSkeleton({ code, wide }: { code: string; wide: boolean }) {
   if (wide) {
     return (
       <main className="page" aria-busy="true" aria-label="방을 불러오는 중">
-        <header className="band" style={{ "--hue": roomHue(code) } as React.CSSProperties}>
+        <header className="band">
           <div className="band-cover skel" />
           <div className="band-text">
             {known ? <div className="band-eyebrow">{STATUS_LABEL[known.status]}</div> : <div className="skel skel-line" style={{ width: 90 }} />}

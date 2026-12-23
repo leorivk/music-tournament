@@ -7,7 +7,7 @@ export function PlatformBadge({ platform }: { platform: Song["platform"] }) {
   return <span className="badge">{platform === "youtube" ? "YouTube" : "Spotify"}</span>;
 }
 
-export function SongCard({ song, children, tag }: { song: Song; children?: ReactNode; tag?: ReactNode }) {
+export function SongCard({ song, children, tag, top }: { song: Song; children?: ReactNode; tag?: ReactNode; top?: boolean }) {
   return (
     <div className="song-card">
       {song.thumbnail ? <img className="thumb" src={fillThumb(song.thumbnail)} alt="" loading="lazy" /> : <div className="thumb" />}
@@ -22,7 +22,7 @@ export function SongCard({ song, children, tag }: { song: Song; children?: React
         </div>
         {song.submitter && <div className="submitter">{song.submitter}</div>}
       </div>
-      {tag && <div className="song-tag">{tag}</div>}
+      {tag && <div className={`song-tag${top ? " top" : ""}`}>{tag}</div>}
       {children}
     </div>
   );

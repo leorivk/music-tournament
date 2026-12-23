@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import type { RoomSummary } from "../../shared/types";
 import { fillThumb } from "../thumb";
-import { roomHue, STATUS_LABEL, useRooms } from "../rooms";
+import { STATUS_LABEL, useRooms } from "../rooms";
 import { Link, usePath } from "../router";
 import { useWide } from "../useWide";
 import { NewRoomDialog, openNewRoom } from "./NewRoomDialog";
@@ -80,7 +80,7 @@ function Sidebar() {
                 {r.cover ? (
                   <img className="side-cover" src={fillThumb(r.cover)} alt="" loading="lazy" />
                 ) : (
-                  <span className="side-cover blank" style={{ "--hue": roomHue(r.code) } as React.CSSProperties}>
+                  <span className="side-cover blank">
                     <img src="/logo.png" alt="" />
                   </span>
                 )}
