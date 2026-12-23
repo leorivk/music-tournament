@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { Song } from "../../shared/types";
 import { fmtTime } from "../api";
+import { fillThumb } from "../thumb";
 
 export function PlatformBadge({ platform }: { platform: Song["platform"] }) {
   return <span className={`badge badge-${platform}`}>{platform === "youtube" ? "YouTube" : "Spotify"}</span>;
@@ -9,7 +10,7 @@ export function PlatformBadge({ platform }: { platform: Song["platform"] }) {
 export function SongCard({ song, children, tag }: { song: Song; children?: ReactNode; tag?: ReactNode }) {
   return (
     <div className="song-card">
-      {song.thumbnail ? <img className="thumb" src={song.thumbnail} alt="" loading="lazy" /> : <div className="thumb" />}
+      {song.thumbnail ? <img className="thumb" src={fillThumb(song.thumbnail)} alt="" loading="lazy" /> : <div className="thumb" />}
       <div className="song-meta">
         <div className="song-title" title={song.title}>
           {song.title}

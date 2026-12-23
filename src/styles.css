@@ -84,6 +84,8 @@ select {
 }
 select:disabled { cursor: default; }
 label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; font-weight: 700; color: var(--text); }
+/* 이름표의 작고 굵은 글씨를 물려받지 않게. 16px보다 작으면 아이폰이 누를 때 화면을 확대한다 */
+label input, label select { font-size: 1rem; font-weight: 400; }
 label.row { flex-direction: row; align-items: center; font-weight: 400; color: var(--muted); }
 
 /* 버튼: 알약, 대문자 라벨 대신 굵은 글씨(한글엔 대문자가 없어서 자간만 조금) */
@@ -219,7 +221,7 @@ button.left { align-self: flex-start; }
   background: var(--surface); border-radius: 8px; padding: 1.1rem;
   box-shadow: 0 0 0 2px transparent inset; transition: box-shadow 0.2s, background 0.2s;
 }
-.contender.active { background: var(--surface-2); box-shadow: 0 0 0 2px var(--accent) inset, var(--shadow-heavy); }
+/* 초록 테두리는 듣는 중(.playing)과 고른 곡(.picked)에만: 틀기 전부터 한쪽이 골라진 것처럼 보이지 않게 */
 .contender-head { min-width: 0; }
 .contender-title {
   font-weight: 700; font-size: clamp(1.4rem, 2.6vw, 2rem); line-height: 1.25;
@@ -256,6 +258,7 @@ kbd {
 .last-winner strong { color: var(--accent); }
 .watch-vs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.6rem; margin-top: 1rem; text-align: left; }
 .watch-vs > * { min-width: 0; }
+.watch-vs .song-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .watch-vs .vs { margin: 0 auto; width: 2.4rem; height: 2.4rem; font-size: 0.8rem; }
 
 .champion { padding: 2rem 1.5rem; background: linear-gradient(180deg, #2a3a2f 0%, var(--surface) 75%); }
@@ -697,7 +700,8 @@ button.nudge:not(:disabled) { animation: nudge 1.6s ease-in-out 2; }
 
 /* PC에서 호스트가 진행하는 동안: 사이드바를 접고 무대처럼 */
 .stage-mode .shell { grid-template-columns: minmax(0, 1fr); }
-.stage-mode .sidebar { display: none; }
+.stage-mode .sidebar, .stage-mode .topbar { display: none; }
+.stage-mode .focus-bar { padding-right: 0; }
 .stage-mode .play-bar { left: 8px; }
 
 /* TV처럼 큰 화면: 멀리서도 읽히게 */

@@ -3,6 +3,7 @@ import type { Profile } from "../../shared/types";
 import { api, setProfile, useProfile } from "../api";
 
 // 오른쪽 위 내 정보. 눌러서 본명·닉네임을 고칠 수 있다.
+// 화면을 TV에 띄우기도 하니 본명은 눌러서 연 창에만 보여 준다.
 // 창은 한 번에 하나만: Esc나 바깥을 누르면 닫히고, 새 방 창이 열려도 닫힌다.
 export function ProfileBar() {
   const profile = useProfile();
@@ -82,7 +83,7 @@ export function ProfileBar() {
           setOpen((v) => !v);
         }}
       >
-        {profile.nickname} <span className="muted">({profile.realName})</span>
+        {profile.nickname}
       </button>
       {open && (
         <form className="profile-pop card stack" onSubmit={save} role="dialog" aria-label="내 정보 고치기">
