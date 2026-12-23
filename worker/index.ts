@@ -1,4 +1,4 @@
-import type { AdminRoom, AdminRoomDetail, BracketData, LinkPreview, MatchView, PlaylistView, Profile, RoomInfo, RoomState, RoomStatus, RoomSummary, Song } from "../shared/types";
+import type { AdminRoom, AdminRoomDetail, BracketData, LinkPreview, MatchView, Member, PlaylistView, Profile, RoomHost, RoomInfo, RoomState, RoomStatus, RoomSummary, Song } from "../shared/types";
 import { generateBracket, roundLabels } from "./bracket";
 import { fmtLength, isSimilarTitle, parseLink } from "./links";
 import { LinkError, resolveSpotifyShortLink, spotifyMeta, youtubeMeta } from "./meta";
@@ -188,10 +188,11 @@ function isOwnerOf(request: Request, room: RoomRow, user: UserRow | null): boole
   return !!token && token === room.host_token;
 }
 
-/** 진행 권한: 만든 사람, 진행자 링크를 연 기기, 호스트로 지정된 참가자 */
+/** 진행 권한: 만든 사람, 진행자 링크를 연 기기, 호스트로 추가된 회원(방에 참가하지 않아도 된다) */
 async function isHostRequest(env: Env, request: Request, room: RoomRow): Promise<boolean> {
   const user = await getUser(env, request);
   if (isOwnerOf(request, room, user)) return true;
+  if (user && (await env.DB.prepare("SELECT 1 AS x FROM room_hosts WHERE room_id = ? AND user_id = ?").bind(room.id, user.id).first())) return true;
   return (await findParticipant(env, request, room, user))?.is_host === 1;
 }
 
@@ -283,6 +284,8 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
        (SELECT COUNT(*) FROM entries WHERE room_id = r.id) AS songs,
        EXISTS (SELECT 1 FROM participants WHERE room_id = r.id AND user_id = (SELECT id FROM me)) AS joined,
        (r.host_user_id IS NOT NULL AND r.host_user_id = (SELECT id FROM me)) AS is_host,
+       (EXISTS (SELECT 1 FROM room_hosts WHERE room_id = r.id AND user_id = (SELECT id FROM me))
+         OR EXISTS (SELECT 1 FROM participants WHERE room_id = r.id AND is_host = 1 AND user_id = (SELECT id FROM me))) AS cohost,
        CASE WHEN r.status = 'finished' THEN COALESCE(
          (SELECT e.thumbnail FROM matches m JOIN entries e ON e.id = m.winner WHERE m.room_id = r.id ORDER BY m.round DESC, m.idx DESC LIMIT 1),
          (SELECT thumbnail FROM entries WHERE room_id = r.id AND thumbnail IS NOT NULL ORDER BY created_at LIMIT 1))
@@ -292,7 +295,7 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
      ORDER BY CASE WHEN r.status = 'finished' THEN 1 ELSE 0 END, r.created_at DESC LIMIT 50`,
   )
     .bind(request.headers.get("x-user-token") ?? "", since)
-    .all<{ code: string; title: string; status: RoomStatus; created_at: number; host_name: string | null; people: number; songs: number; joined: number; is_host: number; cover: string | null }>();
+    .all<{ code: string; title: string; status: RoomStatus; created_at: number; host_name: string | null; people: number; songs: number; joined: number; is_host: number; cohost: number; cover: string | null }>();
   const rooms: RoomSummary[] = results.map((r) => ({
     code: r.code,
     title: r.title,
@@ -302,6 +305,7 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
     entryCount: r.songs,
     joined: !!r.joined,
     isHost: !!r.is_host,
+    cohost: !r.is_host && !!r.cohost,
     createdAt: r.created_at,
     cover: r.cover,
   }));
@@ -541,6 +545,14 @@ async function loadStateRows(env: Env, request: Request, key: { id: string } | {
     env.DB.prepare(`SELECT * FROM room_playlists WHERE room_id = ${R} ORDER BY provider DESC`).bind(k),
     env.DB.prepare("SELECT provider FROM oauth_accounts"),
   ];
+  // 방을 만든 사람과 추가된 호스트
+  stmts.push(
+    env.DB.prepare(
+      `SELECT u.id, u.nickname, 1 AS creator, 0 AS t FROM rooms r JOIN users u ON u.id = r.host_user_id WHERE r.id = ${R}
+       UNION ALL SELECT u.id, u.nickname, 0, h.created_at FROM room_hosts h JOIN users u ON u.id = h.user_id WHERE h.room_id = ${R}
+       ORDER BY creator DESC, t`,
+    ).bind(k),
+  );
   if ("code" in key) stmts.push(env.DB.prepare("SELECT * FROM rooms WHERE code = ?").bind(k));
   const res = await env.DB.batch(stmts);
   return {
@@ -550,7 +562,8 @@ async function loadStateRows(env: Env, request: Request, key: { id: string } | {
     matchRows: res[3].results as unknown as MatchRow[],
     playlistRows: res[4].results as unknown as JobRow[],
     providers: (res[5].results as unknown as { provider: string }[]).map((r) => r.provider),
-    room: "code" in key ? ((res[6].results[0] as unknown as RoomRow | undefined) ?? null) : null,
+    hostRows: res[6].results as unknown as { id: string; nickname: string; creator: number }[],
+    room: "code" in key ? ((res[7].results[0] as unknown as RoomRow | undefined) ?? null) : null,
   };
 }
 
@@ -563,7 +576,21 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
   const names = new Map(people.map((p) => [p.id, p.nickname]));
   const me = (user && people.find((p) => p.user_id === user.id)) || (partToken ? people.find((p) => p.token === partToken) : undefined);
   const isOwner = isOwnerOf(request, room, user);
-  const isHost = isOwner || me?.is_host === 1;
+  const isHost = isOwner || me?.is_host === 1 || (!!user && rows.hostRows.some((h) => h.id === user.id));
+
+  // 호스트 명단: 만든 사람, 회원 중에서 추가된 사람, 참가자로 지정된 사람
+  const hosts: RoomHost[] = [];
+  const hostUsers = new Set<string>();
+  for (const h of rows.hostRows) {
+    if (hostUsers.has(h.id)) continue;
+    hostUsers.add(h.id);
+    const p = people.find((x) => x.user_id === h.id);
+    hosts.push({ id: isHost ? `u-${h.id}` : null, nickname: p?.nickname ?? h.nickname, creator: h.creator === 1, joined: !!p });
+  }
+  for (const p of people) {
+    if (p.is_host !== 1 || (p.user_id && hostUsers.has(p.user_id))) continue;
+    hosts.push({ id: isHost ? (p.user_id ? `u-${p.user_id}` : `p-${p.id}`) : null, nickname: p.nickname, creator: false, joined: true });
+  }
 
   const counts = new Map<string, number>();
   for (const e of entries) counts.set(e.participant_id, (counts.get(e.participant_id) ?? 0) + 1);
@@ -660,9 +687,10 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
         nickname: p.nickname,
         realName: isOwner ? p.real_name : null,
         count: counts.get(p.id) ?? 0,
-        role: creator ? ("creator" as const) : p.is_host === 1 ? ("host" as const) : null,
+        role: creator ? ("creator" as const) : p.is_host === 1 || (p.user_id && hostUsers.has(p.user_id)) ? ("host" as const) : null,
       };
     }),
+    hosts,
     songs,
     bracket,
     canReopen: isHost && (room.status === "revealed" || (room.status === "playing" && !decided)),
@@ -745,8 +773,74 @@ async function makePlaylists(env: Env, request: Request, room: RoomRow, ctx: Exe
   return json(await buildState(env, request, room));
 }
 
-// ---------------------------------------------------------------- 호스트: 다른 참가자를 호스트로
+// ---------------------------------------------------------------- 호스트: 다른 회원을 호스트로
 
+/**
+ * 호스트로 추가할 수 있는 회원 전체. 닉네임만 보낸다.
+ * 본명은 가입 화면에서 안내한 대로 "내가 들어간 방을 만든 사람"에게만: 이 방에 참가한 회원의 것만 만든 사람에게 보낸다.
+ * 가입한 날과 방 수는 닉네임이 겹쳐 구별이 필요한 회원만 보낸다.
+ */
+async function listMembers(env: Env, request: Request, room: RoomRow): Promise<Response> {
+  const user = await getUser(env, request);
+  await requireHost(env, request, room);
+  const owner = isOwnerOf(request, room, user);
+  const { results } = await env.DB.prepare(
+    `SELECT u.id, u.nickname, u.real_name, u.created_at,
+       (SELECT COUNT(*) FROM participants WHERE user_id = u.id) AS rooms,
+       p.id IS NOT NULL AS joined,
+       (u.id = ?2 OR COALESCE(p.is_host, 0) = 1 OR EXISTS (SELECT 1 FROM room_hosts WHERE room_id = ?1 AND user_id = u.id)) AS is_host
+     FROM users u LEFT JOIN participants p ON p.room_id = ?1 AND p.user_id = u.id
+     GROUP BY u.id ORDER BY joined DESC, u.nickname, u.created_at DESC`,
+  )
+    .bind(room.id, room.host_user_id ?? "")
+    .all<{ id: string; nickname: string; real_name: string; created_at: number; rooms: number; joined: number; is_host: number }>();
+  const same = new Map<string, number>();
+  for (const r of results) same.set(r.nickname, (same.get(r.nickname) ?? 0) + 1);
+  const members: Member[] = results.map((r) => ({
+    id: r.id,
+    nickname: r.nickname,
+    realName: owner && r.joined ? r.real_name : null,
+    joined: !!r.joined,
+    isHost: !!r.is_host,
+    same: same.get(r.nickname)! > 1 ? { since: r.created_at, rooms: r.rooms } : null,
+  }));
+  return json(members);
+}
+
+/** 고른 회원을 한 번에 호스트로 추가한다. 추가만 하므로 다른 호스트가 같이 저장해도 서로 지우지 않는다. 한 명이라도 없으면 아무도 넣지 않는다. */
+async function addHosts(env: Env, request: Request, room: RoomRow): Promise<Response> {
+  await requireHost(env, request, room);
+  const body = await readBody<{ userIds: unknown[] }>(request);
+  const ids = Array.isArray(body.userIds) ? [...new Set(body.userIds)] : [];
+  if (!ids.length || ids.length > 200 || ids.some((x) => typeof x !== "string")) throw new HttpError(400, "호스트로 추가할 사람을 골라 주세요.");
+  const list = JSON.stringify(ids);
+  const found = "(SELECT COUNT(*) FROM users WHERE id IN (SELECT value FROM json_each(?1)))";
+  const [count] = await env.DB.batch([
+    env.DB.prepare(`SELECT ${found} AS c`).bind(list),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO room_hosts (room_id, user_id, created_at)
+       SELECT ?2, u.id, ?3 FROM users u WHERE u.id IN (SELECT value FROM json_each(?1)) AND ${found} = ?4 AND u.id != ?5`,
+    ).bind(list, room.id, now(), ids.length, room.host_user_id ?? ""),
+  ]);
+  if ((count.results[0] as { c: number }).c !== ids.length) throw new HttpError(404, "찾을 수 없는 회원이 있어서 아무도 추가하지 않았어요. 목록을 다시 열어 주세요.");
+  return json(await buildState(env, request, room));
+}
+
+/** 호스트 한 명을 뺀다. id는 "u-회원" 또는 회원 정보가 없는 예전 참가자면 "p-참가자" */
+async function removeHost(env: Env, request: Request, room: RoomRow, hostId: string): Promise<Response> {
+  await requireHost(env, request, room);
+  const kind = hostId.slice(0, 2);
+  const id = hostId.slice(2);
+  if (kind !== "u-" && kind !== "p-") throw new HttpError(404, "호스트를 찾지 못했어요.");
+  if (kind === "u-" && id === room.host_user_id) throw new HttpError(409, "방을 만든 사람은 항상 호스트예요.");
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM room_hosts WHERE room_id = ? AND user_id = ?").bind(room.id, kind === "u-" ? id : ""),
+    env.DB.prepare(`UPDATE participants SET is_host = 0 WHERE room_id = ? AND ${kind === "u-" ? "user_id" : "id"} = ?`).bind(room.id, id),
+  ]);
+  return json(await buildState(env, request, room));
+}
+
+/** 새로 고치지 않은 예전 화면이 부르는 주소: 참가자 한 명 지정·해제 */
 async function setCohost(env: Env, request: Request, room: RoomRow, participantId: string): Promise<Response> {
   await requireHost(env, request, room);
   const body = await readBody<{ isHost: boolean }>(request);
@@ -754,7 +848,8 @@ async function setCohost(env: Env, request: Request, room: RoomRow, participantI
   const p = await env.DB.prepare("SELECT * FROM participants WHERE id = ? AND room_id = ?").bind(participantId, room.id).first<ParticipantRow>();
   if (!p) throw new HttpError(404, "참가자를 찾지 못했어요. 이미 나갔을 수 있어요.");
   if (p.user_id && p.user_id === room.host_user_id) throw new HttpError(409, "방을 만든 사람은 항상 호스트예요.");
-  await env.DB.prepare("UPDATE participants SET is_host = ? WHERE id = ? AND room_id = ?").bind(body.isHost ? 1 : 0, p.id, room.id).run();
+  if (!body.isHost) return removeHost(env, request, room, p.user_id ? `u-${p.user_id}` : `p-${p.id}`);
+  await env.DB.prepare("UPDATE participants SET is_host = 1 WHERE id = ? AND room_id = ?").bind(p.id, room.id).run();
   return json(await buildState(env, request, room));
 }
 
@@ -1059,6 +1154,7 @@ async function handleAdmin(request: Request, env: Env, parts: string[], method: 
       env.DB.prepare("DELETE FROM matches WHERE room_id = ?").bind(room.id),
       env.DB.prepare("DELETE FROM entries WHERE room_id = ?").bind(room.id),
       env.DB.prepare("DELETE FROM participants WHERE room_id = ?").bind(room.id),
+      env.DB.prepare("DELETE FROM room_hosts WHERE room_id = ?").bind(room.id),
       env.DB.prepare("DELETE FROM rooms WHERE id = ?").bind(room.id),
     ]);
     return json({ ok: true });
@@ -1080,7 +1176,9 @@ async function handleAdmin(request: Request, env: Env, parts: string[], method: 
   if (action === "participants" && parts[3] && method === "DELETE") {
     requireEditable(room);
     const guard = "EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status IN ('collecting','revealed'))";
-    const [, res] = await env.DB.batch([
+    const [, , res] = await env.DB.batch([
+      // 관리자가 뺀 사람은 호스트에서도 빠진다
+      env.DB.prepare(`DELETE FROM room_hosts WHERE room_id = ? AND user_id = (SELECT user_id FROM participants WHERE id = ? AND room_id = ?) AND ${guard}`).bind(room.id, parts[3], room.id, room.id),
       env.DB.prepare(`DELETE FROM entries WHERE participant_id = ? AND room_id = ? AND ${guard}`).bind(parts[3], room.id, room.id),
       env.DB.prepare(`DELETE FROM participants WHERE id = ? AND room_id = ? AND ${guard}`).bind(parts[3], room.id, room.id),
     ]);
@@ -1155,6 +1253,9 @@ async function handleApi(request: Request, env: Env, url: URL, ctx: ExecutionCon
   if (action === "entries" && parts.length === 3 && method === "POST") return addEntry(env, request, room);
   if (action === "entries" && parts[3] && method === "PATCH") return updateEntry(env, request, room, parts[3]);
   if (action === "entries" && parts[3] && method === "DELETE") return deleteEntry(env, request, room, parts[3]);
+  if (action === "members" && method === "GET") return listMembers(env, request, room);
+  if (action === "hosts" && parts.length === 3 && method === "POST") return addHosts(env, request, room);
+  if (action === "hosts" && parts[3] && method === "DELETE") return removeHost(env, request, room, parts[3]);
   if (action === "participants" && parts[3] && method === "PATCH") return setCohost(env, request, room, parts[3]);
   if (action === "reveal" && method === "POST") return reveal(env, request, room);
   if ((action === "start" || action === "close") && method === "POST") return start(env, request, room);

@@ -634,7 +634,19 @@ a.room-item:hover { background: #2a2a2a; }
 .host-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 0 1.25rem; max-height: 320px; overflow-y: auto; }
 .host-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 52px; }
 .host-name { min-width: 0; font-weight: 700; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.host-name .muted { font-weight: 400; }
+.host-add { margin-top: 0.5rem; }
+.member-picker { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.75rem; padding: 1rem; border-radius: 8px; background: var(--card); max-width: 560px; }
+.member-picker:focus { outline: none; }
+.member-picker .hint { margin: 0; }
+.member-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+label.member { flex-direction: row; align-items: center; gap: 0.75rem; min-height: 44px; padding: 0.25rem 0.5rem; border-radius: 6px; cursor: pointer; font-weight: 400; }
+label.member:hover { background: #303030; }
+label.member input { width: 1.25rem; height: 1.25rem; flex-shrink: 0; margin: 0; padding: 0; border-radius: 3px; box-shadow: none; accent-color: var(--accent); }
+label.member input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.member-name { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-name .muted { font-weight: 400; }
+.member-note { flex-shrink: 0; font-size: 0.75rem; color: var(--muted); }
+.member-none { padding: 0.5rem; }
 .host-list button { flex-shrink: 0; }
 .host-tag { font-size: 0.6875rem; font-weight: 700; color: var(--accent); }
 
