@@ -20,5 +20,6 @@
   ],
   // 워커를 DB 가까운 곳에서 돌려, 한 요청 안의 여러 DB 왕복이 바다를 건너지 않게 한다.
   "placement": { "mode": "smart" },
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  "previews": { "placement": { "mode": "smart" } }
 }
