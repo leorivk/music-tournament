@@ -435,6 +435,8 @@ a.button.small { padding: 0.35rem 0.85rem; font-size: 0.875rem; }
 .shell .collect-cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .shell .collect-cols > .card { margin-top: 1.5rem; padding: 1.25rem; }
 .shell .host-bar { margin-top: 1.5rem; padding: 1.25rem; }
+/* 카드와 버튼 바탕이 같은 색이라 버튼이 글자처럼 보이지 않게 */
+.host-bar .host-actions button:not(.primary, .ghost, :disabled) { background: var(--raised); }
 
 /* 관전: 두 곡을 나란히 크게 */
 .shell .watch { padding: 2rem; }
