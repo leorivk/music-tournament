@@ -427,6 +427,7 @@ export interface JobRow {
 
 export const REASON = {
   notFound: "같은 곡을 찾지 못했어요",
+  searchError: "찾는 중에 오류가 났어요",
   unavailable: "넣을 수 없는 곡이에요(삭제·비공개·지역 제한)",
 };
 
@@ -485,10 +486,38 @@ async function call(ctx: StepContext, provider: PlaylistProvider, url: string, i
 async function failFrom(provider: PlaylistProvider, res: Response, what: string): Promise<never> {
   const text = await res.text().catch(() => "");
   console.warn("playlist api error", provider, what, res.status, text.slice(0, 300));
-  if (provider === "spotify" && res.status === 403) {
-    throw new PlaylistError("스포티파이가 요청을 막았어요. 연결한 계정이 프리미엄이고 개발자 대시보드 User Management에 들어 있는지 확인해 주세요.");
+  if (provider === "spotify" && res.status === 403) throw new PlaylistError(spotifyForbidden(what, text));
+  throw new PlaylistError(`${LABEL[provider]}에서 ${what}를 하지 못했어요(${res.status}). 다시 시도해 주세요.`);
+}
+
+/** 스포티파이의 403은 이유가 여럿이라, 함께 온 설명을 보고 실제 이유를 말한다. what은 "곡 찾기"처럼 "기"로 끝난다. */
+function spotifyForbidden(what: string, body: string): string {
+  let reason = "";
+  try {
+    const message = (JSON.parse(body) as { error?: { message?: unknown } | null } | null)?.error?.message;
+    if (typeof message === "string") reason = message.trim();
+  } catch {
+    reason = body.trim(); // 등록 안 된 계정이면 JSON이 아니라 글로 온다
   }
-  throw new PlaylistError(`${LABEL[provider]}에서 ${what}을 하지 못했어요(${res.status}). 다시 시도해 주세요.`);
+  if (/scope/i.test(reason)) {
+    return `스포티파이 ${what}에 필요한 권한이 없어요. 관리자 화면에서 스포티파이를 다시 연결해 보고, 그래도 같으면 앱을 고쳐야 해요.`;
+  }
+  if (/not be registered|not registered/i.test(reason)) {
+    return "연결한 스포티파이 계정이 개발자 대시보드 User Management에 없어요. 그 계정의 이메일을 추가해 주세요.";
+  }
+  if (/premium/i.test(reason)) return "스포티파이 개발자 앱을 만든 계정이 프리미엄이어야 해요. 구독 상태를 확인해 주세요.";
+  return `스포티파이가 ${what}를 거절했어요(403${reason ? `: ${reason.slice(0, 120)}` : ""}).`;
+}
+
+/** 곡 하나를 찾다가 난 오류는 그 곡만 건너뛰지만, 이만큼 쌓이면 서비스 문제로 보고 멈춘다(다시 시도하면 이어서 찾는다) */
+const MAX_SEARCH_ERRORS = 3;
+
+async function searchFailed(provider: PlaylistProvider, item: JobItem, res: Response): Promise<void> {
+  // 권한·계정 문제는 다른 곡도 똑같이 막힌다
+  if (res.status === 403) await failFrom(provider, res, "곡 찾기");
+  console.warn("playlist search error", provider, res.status, (await res.text().catch(() => "")).slice(0, 300));
+  item.state = "skip";
+  item.reason = REASON.searchError;
 }
 
 async function matchItem(ctx: StepContext, provider: PlaylistProvider, item: JobItem): Promise<void> {
@@ -502,9 +531,9 @@ async function matchItem(ctx: StepContext, provider: PlaylistProvider, item: Job
     u.searchParams.set("q", spotifyQueryFor(item));
     u.searchParams.set("type", "track");
     u.searchParams.set("limit", "10");
-    u.searchParams.set("market", "from_token");
+    // market은 넣지 않는다. from_token은 계정의 나라를 읽는 권한이 필요한데 개인용(Personal) 앱은 받을 수 없어서 403이 난다.
     const res = await call(ctx, provider, u.toString());
-    if (!res.ok) await failFrom(provider, res, "곡 찾기");
+    if (!res.ok) return searchFailed(provider, item, res);
     const data = (await res.json()) as { tracks?: { items?: SpotifyCandidate[] } };
     const hit = pickSpotifyTrack(item, data.tracks?.items ?? []);
     item.target = hit?.uri ?? null;
@@ -517,7 +546,7 @@ async function matchItem(ctx: StepContext, provider: PlaylistProvider, item: Job
     u.searchParams.set("regionCode", "KR");
     u.searchParams.set("q", youtubeQueryFor(item));
     const res = await call(ctx, provider, u.toString());
-    if (!res.ok) await failFrom(provider, res, "곡 찾기");
+    if (!res.ok) return searchFailed(provider, item, res);
     const data = (await res.json()) as { items?: { id: { videoId?: string }; snippet: { title: string; channelTitle: string } }[] };
     const candidates = (data.items ?? [])
       .filter((i) => i.id.videoId)
@@ -628,7 +657,18 @@ async function addItems(ctx: StepContext, row: JobRow, items: JobItem[]): Promis
  */
 export async function processJob(ctx: StepContext, row: JobRow, items: JobItem[]): Promise<boolean> {
   try {
-    for (const item of items) if (item.state === "todo") await matchItem(ctx, row.provider, item);
+    for (const item of items) {
+      if (item.state !== "todo") continue;
+      await matchItem(ctx, row.provider, item);
+      const failed = items.filter((i) => i.state === "skip" && i.reason === REASON.searchError);
+      if (failed.length >= MAX_SEARCH_ERRORS) {
+        for (const i of failed) {
+          i.state = "todo";
+          delete i.reason;
+        }
+        throw new PlaylistError(`${LABEL[row.provider]} 검색이 계속 실패해요. 잠시 뒤 다시 시도해 주세요.`);
+      }
+    }
     if (row.replace_id) await replaceOld(ctx, row, items);
     // 넣을 곡이 하나도 없으면 빈 플레이리스트를 만들지 않는다
     if (!items.some((i) => i.state === "matched" || i.state === "added")) {
@@ -744,8 +784,9 @@ function plain(value: string): string {
   return value.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
 }
 
-/** "방 이름 [2026년 11월]" — 끝난 날(한국 시간) 기준 */
+/** "방 이름 [2026년 11월]" — 끝난 날(한국 시간) 기준. 방 이름에 이미 연월이 있으면 그대로 쓴다. */
 export function playlistTitle(roomTitle: string, finishedAt: number): string {
+  if (/\d{2,4}\s*년\s*\d{1,2}\s*월/.test(roomTitle)) return plain(roomTitle);
   const d = new Date(finishedAt + 9 * 3600 * 1000);
   return `${plain(roomTitle)} [${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월]`;
 }

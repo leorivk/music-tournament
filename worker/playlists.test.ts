@@ -167,10 +167,61 @@ describe("스포티파이 플레이리스트 만들기", () => {
     expect(calls.map((c) => `${c.method} ${c.url.pathname}`)).toEqual(["PUT /v1/playlists/OLD/items"]);
   });
 
-  it("프리미엄이 아니거나 등록 안 된 계정이면 알아듣게 실패한다", async () => {
-    stubFetch(() => new Response("{}", { status: 403 }));
-    const items = makeItems([SONGS[0]]);
-    await expect(processJob(ctxWith(30), job("spotify", items), items)).rejects.toThrow(/프리미엄/);
+  it("검색에 market=from_token을 쓰지 않는다(개인용 앱은 403)", async () => {
+    const calls = stubFetch((url) => {
+      if (url.pathname === "/v1/search") {
+        if (url.searchParams.get("market") === "from_token") {
+          return new Response(JSON.stringify({ error: { status: 403, message: "Insufficient client scope" } }), { status: 403 });
+        }
+        return ok({ tracks: { items: [{ uri: "spotify:track:iu", name: "Love wins all", artists: [{ name: "IU" }] }] } });
+      }
+      if (url.pathname === "/v1/me/playlists") return ok({ id: "PL1" });
+      return ok({ snapshot_id: "s" });
+    });
+    const items = makeItems([SONGS[0], SONGS[1]]);
+    expect(await processJob(ctxWith(30), job("spotify", items), items)).toBe(true);
+    expect(items.map((i) => i.state)).toEqual(["added", "added"]);
+    expect(calls.find((c) => c.url.pathname === "/v1/search")?.url.searchParams.has("market")).toBe(false);
+  });
+
+  it("403이면 스포티파이가 말한 실제 이유를 알려 준다", async () => {
+    const reasons: [string, RegExp][] = [
+      [JSON.stringify({ error: { status: 403, message: "Insufficient client scope" } }), /권한이 없어요/],
+      ["Check settings on https://developer.spotify.com/dashboard, the user may not be registered.", /User Management/],
+      [JSON.stringify({ error: { status: 403, message: "Active premium subscription required for the owner of the app." } }), /프리미엄/],
+      [JSON.stringify({ error: { status: 403, message: "Something new" } }), /거절했어요\(403: Something new\)/],
+      ["{}", /거절했어요\(403\)/],
+    ];
+    for (const [body, expected] of reasons) {
+      stubFetch(() => new Response(body, { status: 403 }));
+      const items = makeItems([SONGS[1]]);
+      await expect(processJob(ctxWith(30), job("spotify", items), items)).rejects.toThrow(expected);
+      // 다시 시도하면 이어서 찾을 수 있게 남겨 둔다
+      expect(items[0].state).toBe("todo");
+    }
+  });
+
+  it("한 곡 찾기가 실패하면 그 곡만 빼고 만든다", async () => {
+    stubFetch((url) => {
+      if (url.pathname === "/v1/search") {
+        if ((url.searchParams.get("q") ?? "").includes("고양이")) return new Response("oops", { status: 502 });
+        return ok({ tracks: { items: [{ uri: "spotify:track:iu", name: "Love wins all", artists: [{ name: "IU" }] }] } });
+      }
+      if (url.pathname === "/v1/me/playlists") return ok({ id: "PL1" });
+      return ok({ snapshot_id: "s" });
+    });
+    const items = makeItems(SONGS);
+    expect(await processJob(ctxWith(30), job("spotify", items), items)).toBe(true);
+    expect(items.map((i) => i.state)).toEqual(["added", "added", "skip"]);
+    expect(items[2].reason).toMatch(/오류/);
+  });
+
+  it("찾기가 계속 실패하면 멈추고, 다시 시도하면 처음부터 찾는다", async () => {
+    const calls = stubFetch(() => new Response("oops", { status: 503 }));
+    const items = makeItems([SONGS[0], ...["a", "b", "c", "d"].map((id) => ({ ...SONGS[1], id }))]);
+    await expect(processJob(ctxWith(30), job("spotify", items), items)).rejects.toThrow(/계속 실패/);
+    expect(items.map((i) => i.state)).toEqual(["matched", "todo", "todo", "todo", "todo"]);
+    expect(calls).toHaveLength(3);
   });
 
   it("넣을 곡이 하나도 없으면 빈 플레이리스트를 만들지 않는다", async () => {
@@ -236,6 +287,12 @@ describe("플레이리스트 이름과 설명", () => {
     // 2026-11-30 15:30 UTC = 12월 1일 00:30 KST
     expect(playlistTitle("음모론 이상형월드컵", Date.UTC(2026, 10, 30, 15, 30))).toBe("음모론 이상형월드컵 [2026년 12월]");
     expect(playlistTitle("음모론 이상형월드컵", Date.UTC(2026, 10, 15))).toBe("음모론 이상형월드컵 [2026년 11월]");
+  });
+  it("방 이름에 이미 연월이 있으면 또 붙이지 않는다", () => {
+    const dec = Date.UTC(2026, 11, 23, 11);
+    expect(playlistTitle("음모론 [2026년 12월]", dec)).toBe("음모론 [2026년 12월]");
+    expect(playlistTitle("26년 12월 음모론", dec)).toBe("26년 12월 음모론");
+    expect(playlistTitle("12월 음모론", dec)).toBe("12월 음모론 [2026년 12월]");
   });
   it("스포티파이 곡은 가수 - 곡, 본명을 쓴다", () => {
     expect(
