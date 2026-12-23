@@ -78,15 +78,37 @@ export interface Participant {
   role: "creator" | "host" | null;
 }
 
+/** 방의 호스트 한 명. 방에 참가하지 않은 회원일 수도 있다. */
+export interface RoomHost {
+  /** 호스트에게만 */
+  id: string | null;
+  nickname: string;
+  creator: boolean;
+  joined: boolean;
+}
+
+/** 호스트로 추가할 수 있는 회원 (호스트만 불러온다) */
+export interface Member {
+  id: string;
+  nickname: string;
+  /** 방을 만든 사람에게만 */
+  realName: string | null;
+  joined: boolean;
+  isHost: boolean;
+  since: number;
+  roomCount: number;
+}
+
 /** 방 화면 하나가 쓰는 전체 상태. 누구나 같은 주소로 불러오고, 토큰에 따라 me / isHost가 채워진다. */
 export interface RoomState {
   room: RoomInfo;
-  /** 진행할 수 있는지: 만든 사람, 진행자 링크를 연 기기, 호스트로 지정된 참가자 */
+  /** 진행할 수 있는지: 만든 사람, 진행자 링크를 연 기기, 호스트로 추가된 회원 */
   isHost: boolean;
   /** 만든 사람이거나 진행자 링크를 연 기기인지 */
   isOwner: boolean;
   me: { nickname: string; entries: Song[] } | null;
   participants: Participant[];
+  hosts: RoomHost[];
   /** 공개된 뒤에만 채워진다 */
   songs: Song[] | null;
   bracket: BracketData | null;
@@ -150,6 +172,8 @@ export interface RoomSummary {
   entryCount: number;
   joined: boolean;
   isHost: boolean;
+  /** 내가 만들진 않았지만 호스트로 추가된 방 */
+  cohost: boolean;
   createdAt: number;
   /** 곡이 공개된 방의 첫 곡 썸네일(모으는 중엔 비밀이라 없음) */
   cover: string | null;
