@@ -170,13 +170,20 @@ export default function Room({ code }: { code: string }) {
   }, [loaded, code]);
 
   if (loadError) {
-    return (
-      <main className="page narrow">
+    const message = (
+      <>
         <h1>방을 찾지 못했어요</h1>
         <p className="muted">{loadError}</p>
         <Link className="button" href="/">
           처음으로
         </Link>
+      </>
+    );
+    return (
+      <main className="page narrow">
+        <LineFigure name="query" className="missing-figure" fallback={message}>
+          <div className="missing-note">{message}</div>
+        </LineFigure>
       </main>
     );
   }
@@ -1117,6 +1124,14 @@ function Playlists({ state, act, busy }: { state: RoomState; act: Act; busy: boo
   return (
     <section className="card playlists">
       <h3>플레이리스트</h3>
+      {lists.some((l) => l.status === "working") && (
+        <LineFigure name="slow" className="making-figure" fallback={null}>
+          <div className="making-note">
+            <h4>플레이리스트를 만드는 중</h4>
+            <p className="muted small">결과를 1위부터 순서대로 담고 있어요.</p>
+          </div>
+        </LineFigure>
+      )}
       {lists.length > 0 && (
         <div className="playlist-rows">
           {lists.map((l) => (

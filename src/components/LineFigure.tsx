@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
-  name: "riffle" | "turntable";
+  name: "query" | "riffle" | "slow" | "turntable";
   className: string;
   /** 그림을 못 받았을 때 대신 보여 줄 것 */
   fallback: React.ReactNode;
