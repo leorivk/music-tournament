@@ -420,9 +420,7 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
         </label>
         )}
       </div>
-      <p className="hint">
-        {!locked && "곡이 최대보다 많으면 한 사람당 최소 한 곡은 남기고 무작위로 줄여요. "}
-      </p>
+      {!locked && <p className="hint">곡이 최대보다 많으면 한 사람당 최소 한 곡은 남기고 무작위로 줄여요.</p>}
       <p className="hint">
         <button className="link" onClick={async () => (await copyText(hostLink(room.code))) && flash("진행자 링크를 복사했어요")}>
           다른 기기에서 진행하려면 진행자 링크 복사

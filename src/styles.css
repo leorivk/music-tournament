@@ -75,7 +75,14 @@ input, select {
 }
 input::placeholder { color: #7c7c7c; }
 input:focus, select:focus { box-shadow: rgb(18, 18, 18) 0px 1px 0px, #ffffff 0px 0px 0px 1px inset; }
-select { width: auto; padding: 0.45rem 0.9rem; min-height: 44px; }
+/* 기본 화살표는 알약 테두리에 붙어 보여서 직접 그린다 */
+select {
+  width: auto; min-height: 44px; padding: 0.45rem 2.6rem 0.45rem 1.1rem;
+  appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23b3b3b3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 1.1rem center; background-size: 12px 8px;
+}
+select:disabled { cursor: default; }
 label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; font-weight: 700; color: var(--text); }
 label.row { flex-direction: row; align-items: center; font-weight: 400; color: var(--muted); }
 
