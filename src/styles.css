@@ -535,6 +535,17 @@ a.button.small { padding: 0.35rem 0.85rem; font-size: 0.8125rem; }
 .home-empty-mark { width: 88px; opacity: 0.22; filter: grayscale(1) brightness(2); margin-bottom: 1rem; }
 .home-empty h2 { font-size: 1.5rem; font-weight: 800; margin: 0 0 0.4rem; }
 .home-empty-button { margin-top: 1.5rem; padding-left: 2rem; padding-right: 2rem; }
+
+/* 선 그림(LineFigure). 늦게 떠도 아래 글이 밀리지 않게 5:4를 미리 잡는다. plate는 뒤 배경색과 같게. */
+.line-figure {
+  max-width: 100%; aspect-ratio: 5 / 4; margin: 0 auto;
+  --hairline-hi: var(--accent); --hairline-edge: var(--muted); --hairline-mid: #5e5e5e; --hairline-lo: #333333;
+}
+.home-empty-figure { width: 300px; margin-bottom: 0.5rem; --hairline-plate: #141414; }
+.wait-block { border-top: 1px solid #2a2a2a; margin-top: 0.25rem; padding-top: 1rem; }
+.wait-figure { width: 240px; --hairline-plate: var(--surface); }
+.wait-note { text-align: center; padding-bottom: 0.5rem; }
+
 button.room-card {
   display: flex; align-items: stretch; justify-content: flex-start; border-radius: 8px;
   padding: 0.75rem 0.75rem 0.9rem; white-space: normal; min-height: 0; font-weight: 400; letter-spacing: normal; font-size: 1rem;

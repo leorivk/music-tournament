@@ -4,6 +4,7 @@ import type { LinkPreview, PlaylistProvider, PlaylistView, RoomState, RoomStatus
 import { api, ApiError, copyText, fmtTime, getProfile, hostLink, inviteLink, parseTimeInput, tokens } from "../api";
 import { ignoreShortcut } from "../keys";
 import { Bracket } from "../components/Bracket";
+import { LineFigure } from "../components/LineFigure";
 import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
 import { Stage, toggleFullscreen } from "../components/Stage";
@@ -502,7 +503,18 @@ function MySongs({ state, act, code, flash, onAdded }: { state: RoomState; act: 
       {left > 0 ? (
         <AddSong code={code} onAdded={onAdded} flash={flash} />
       ) : (
-        <p className="muted small">다 냈어요. 호스트가 공개하기 전까지는 바꿀 수 있어요.</p>
+        <div className="wait-block">
+          <LineFigure
+            name="turntable"
+            className="wait-figure"
+            fallback={<p className="muted small">다 냈어요. 호스트가 공개하기 전까지는 바꿀 수 있어요.</p>}
+          >
+            <div className="wait-note">
+              <h3>다 냈어요</h3>
+              <p className="muted small">호스트가 공개하기 전까지는 바꿀 수 있어요.</p>
+            </div>
+          </LineFigure>
+        </div>
       )}
     </section>
   );

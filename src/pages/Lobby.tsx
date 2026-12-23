@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { RoomSummary } from "../../shared/types";
+import { LineFigure } from "../components/LineFigure";
 import { ProfileBar } from "../components/ProfileBar";
 import { createRoom, roomHue, STATUS_LABEL, useRooms } from "../rooms";
 import { Link } from "../router";
@@ -229,7 +230,7 @@ function NewRoomCard({ first }: { first: boolean }) {
 function EmptyHome() {
   return (
     <section className="home-empty">
-      <img className="home-empty-mark" src="/logo.png" alt="" />
+      <LineFigure name="riffle" className="home-empty-figure" fallback={<img className="home-empty-mark" src="/logo.png" alt="" />} />
       <h2>아직 열린 방이 없어요</h2>
       <p className="muted">주제를 정해 첫 방을 만들고, 주소를 친구들에게 보내 보세요.</p>
       <button type="button" className="primary big home-empty-button" onClick={openNewRoom}>
