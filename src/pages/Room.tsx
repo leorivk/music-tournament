@@ -11,6 +11,7 @@ import { SongCard } from "../components/SongCard";
 import { Stage, toggleFullscreen } from "../components/Stage";
 import { TrackTable } from "../components/TrackTable";
 import { cachedRoom, clearJustCreated, isDeleted, justCreated, refreshRooms, roomHue, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
+import { tidySong } from "../songText";
 import { useWide } from "../useWide";
 import { checkYouTubePlayable, SongPlayer } from "../players";
 import { Link } from "../router";
@@ -31,6 +32,12 @@ export type Act = (path: string, body?: unknown, method?: string) => Promise<Roo
 // 이 탭에서 한 번 본 방은 다시 들어올 때 지난 화면을 먼저 그리고 새로 받는다.
 // 같은 탭에서 다른 사람으로 바꾸면 예전 사람의 화면(본명 포함)이 보이지 않게 내 정보마다 따로 둔다.
 const stateKey = (code: string) => `mt:state:${code}:${(getProfile()?.token ?? "").slice(0, 12)}`;
+/** 곡 제목과 가수를 화면에 보여 줄 모양으로 다듬는다. 곡이 보이는 모든 화면이 이 값을 쓴다. */
+const tidyState = (s: RoomState): RoomState => ({
+  ...s,
+  songs: s.songs?.map(tidySong) ?? null,
+  me: s.me && { ...s.me, entries: s.me.entries.map(tidySong) },
+});
 function readStateCache(code: string): RoomState | null {
   try {
     return JSON.parse(sessionStorage.getItem(stateKey(code)) ?? "null") as RoomState | null;
@@ -50,7 +57,8 @@ function writeStateCache(code: string, s: RoomState) {
 export default function Room({ code }: { code: string }) {
   const [state, setStateRaw] = useState<RoomState | null>(() => readStateCache(code));
   const setState = useCallback(
-    (next: RoomState) => {
+    (raw: RoomState) => {
+      const next = tidyState(raw);
       setStateRaw(next);
       writeStateCache(code, next);
     },
@@ -140,6 +148,15 @@ export default function Room({ code }: { code: string }) {
   const status = state?.room.status;
   useEffect(() => setMenuOpen(false), [status]);
 
+  // 색종이는 결승을 고르는 순간을 보고 있던 사람에게만. 끝난 방을 다시 열 때는 떨어지지 않는다
+  const [celebrate, setCelebrate] = useState(false);
+  const prevStatus = useRef<RoomStatus | undefined>(undefined);
+  useEffect(() => {
+    if (!status || prevStatus.current === status) return;
+    setCelebrate(prevStatus.current === "playing" && status === "finished");
+    prevStatus.current = status;
+  }, [status]);
+
   // 관전하는 사람에게도 방금 고른 곡을 알린다 (호스트는 진행 화면에서 따로 알림).
   // 되돌리기로 줄어든 경우엔 알리지 않는다.
   const lastWinner = state?.bracket?.lastWinner ?? null;
@@ -218,7 +235,7 @@ export default function Room({ code }: { code: string }) {
           </div>
         </header>
       ) : room.status === "finished" && state.bracket?.champion ? (
-        <WinnerHero state={state} act={act} busy={busy} flash={flash} wide={wideScreen} />
+        <WinnerHero state={state} act={act} busy={busy} flash={flash} wide={wideScreen} celebrate={celebrate} />
       ) : wideScreen ? (
         <RoomBand state={state} stepIndex={stepIndex} />
       ) : (
@@ -333,9 +350,6 @@ function HostBar({ state, act, busy, flash }: { state: RoomState; act: Act; busy
     // 곡이 모이기 전에는 친구를 부르는 게 먼저라 참가 링크를 큰 버튼으로, 모인 뒤에는 공개를 큰 버튼으로
     main = (
       <>
-        <span className="room-code" title="방 코드">
-          방 코드 <strong>{room.code}</strong>
-        </span>
         <button className={enough ? "" : "primary"} onClick={invite}>
           참가 링크 복사
         </button>
@@ -393,7 +407,8 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
         <input type="checkbox" checked={room.showSubmitters} disabled={busy} onChange={(e) => patch({ showSubmitters: e.target.checked })} />
         <span>누가 낸 곡인지 같이 보여 주기</span>
       </label>
-      <div className="settings-grid">
+      {/* 끝난 방에서는 바꿔도 달라지는 게 없는 값이라 숨긴다 */}
+      {room.status !== "finished" && <div className="settings-grid">
         {collecting && (
         <label>
           한 사람당
@@ -429,15 +444,15 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
           </select>
         </label>
         )}
-      </div>
+      </div>}
       {!locked && <p className="hint">곡이 최대보다 많으면 한 사람당 최소 한 곡은 남기고 무작위로 줄여요.</p>}
       <Hosts state={state} act={act} busy={busy} flash={flash} />
       {/* 링크에 넣을 열쇠는 방을 만든 기기나 진행자 링크를 연 기기에만 있다 */}
       {tokens.host(room.code) && <p className="hint">
-        <button className="link" onClick={async () => (await copyText(hostLink(room.code))) && flash("진행자 링크를 복사했어요")}>
-          다른 기기에서 진행하려면 진행자 링크 복사
+        <button className="link" onClick={async () => (await copyText(hostLink(room.code))) && flash("호스트 링크를 복사했어요")}>
+          다른 기기에서 진행하려면 호스트 링크 복사
         </button>{" "}
-        이 링크는 진행자 전용이에요. 단톡방에는 방 주소(참가 링크)를 보내 주세요.
+        이 링크는 호스트 전용이에요. 단톡방에는 방 주소(참가 링크)를 보내 주세요.
       </p>}
       {state.canDelete && <DeleteRoom state={state} />}
     </div>
@@ -701,7 +716,7 @@ function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: RoomStat
   }
 
   const song: Song | null = preview
-    ? { id: "preview", ...preview, startSeconds: showStart && !startError ? (startSeconds ?? 0) : preview.startSeconds }
+    ? { id: "preview", ...tidySong(preview), startSeconds: showStart && !startError ? (startSeconds ?? 0) : preview.startSeconds }
     : null;
   const blocked = playCheck === "blocked" && !override;
 
@@ -793,7 +808,7 @@ function People({ state, flash }: { state: RoomState; flash: (m: string) => void
   return (
     <section className="card">
       <div className="row between">
-        <h3>들어온 사람 {state.participants.length}명</h3>
+        <h2>들어온 사람 {state.participants.length}명</h2>
         <span className="muted small">곡 {state.room.entryCount}개</span>
       </div>
       <ul className="people">
@@ -802,7 +817,9 @@ function People({ state, flash }: { state: RoomState; flash: (m: string) => void
             {p.nickname}
             {p.realName && <span className="real">{p.realName}</span>}
             {p.role && <span className="host-tag">호스트</span>}
-            <span className="count">{p.count}</span>
+            <span className="count" title="낸 곡 수">
+              {p.count}/{state.room.perPerson}곡
+            </span>
           </li>
         ))}
       </ul>
@@ -980,7 +997,7 @@ function Confetti() {
 // ---------------------------------------------------------------- 끝난 방의 머리 = 우승 화면
 
 /** 끝난 방은 방 머리를 우승곡으로 채운다: 큰 표지와 큰 곡 이름, 그 위에 작게 "방 이름 · 우승". */
-function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void; wide: boolean }) {
+function WinnerHero({ state, act, busy, flash, wide, celebrate }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void; wide: boolean; celebrate: boolean }) {
   const { room } = state;
   const songs = useSongMap(state);
   const rooms = useRooms();
@@ -997,7 +1014,7 @@ function WinnerHero({ state, act, busy, flash, wide }: { state: RoomState; act: 
 
   return (
     <header className={`winner-hero${wide ? " band" : " narrow"}`} style={{ "--hue": roomHue(room.code) } as React.CSSProperties} key={champion.id}>
-      <Confetti />
+      {celebrate && <Confetti />}
       {!wide && (
         <div className="row between winner-top">
           <Link href="/" className="back">

@@ -184,8 +184,8 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
                     {song.title}
                   </div>
                   <div className="song-sub">
-                    <PlatformBadge platform={song.platform} />
                     {song.artist && <span>{song.artist}</span>}
+                    <PlatformBadge platform={song.platform} />
                   </div>
                 </div>
                 <div className={`player-frame ${song.platform}`}>
