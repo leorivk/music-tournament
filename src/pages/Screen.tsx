@@ -14,7 +14,8 @@ import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
 import { Link } from "../router";
 import { fillThumb } from "../thumb";
 import { Confetti, tidyState } from "./Room";
-import { nextStep, RULE } from "./Theme";
+import { nextStep } from "./Theme";
+import "./screen.css";
 
 // 주제 선곡의 큰 화면. TV나 노트북에서 /tv/코드 를 열어 두면 여기서 곡이 나온다.
 // 로그인이 필요 없고, 진행은 호스트의 폰에서 한다(호스트가 연 기기라면 여기서도 넘길 수 있다).
@@ -134,7 +135,7 @@ export default function Screen({ code }: { code: string }) {
       <main className="tv tv-center">
         <img className="tv-logo" src="/logo.png" alt="" />
         <h1>{state.room.title}</h1>
-        <p className="muted">다 같이 볼 TV나 노트북에서 눌러 주세요. 노래는 이 화면에서 나와요.</p>
+        <p className="muted">다 같이 볼 화면이라면 눌러 주세요. 노래가 여기서 나와요</p>
         <button className="primary big" autoFocus onClick={() => setOn(true)}>
           이 화면에서 틀기
         </button>
@@ -187,7 +188,7 @@ function Lobby({ state }: { state: RoomState }) {
             <li key={p.nickname}>{p.nickname}</li>
           ))}
         </ul>
-        <p className="tv-lead tv-wait">{state.participants.length < 2 ? "두 명이 모이면 시작할 수 있어요" : `${state.participants.length}명이 왔어요. 다 오면 호스트가 시작해요`}</p>
+        <p className="tv-lead tv-wait">{state.participants.length < 2 ? "친구를 기다리고 있어요" : `${state.participants.length}명이 왔어요. 다 오면 호스트가 시작해요`}</p>
       </div>
       <LineFigure name="riffle" className="tv-figure" fallback={null} />
     </div>
@@ -201,17 +202,17 @@ function Pick({ state }: { state: RoomState }) {
     <div className="tv-pick">
       <div className="tv-pick-head">
         <p className="tv-eyebrow">
-          라운드 {t.round + 1} / {t.rounds}
+          주제 {t.round + 1}/{t.rounds}
         </p>
         <div className="tv-late">
-          <p className="tv-lead">늦게 온 사람은 여기로 들어와요</p>
+          <p className="tv-lead">늦게 왔다면 여기로</p>
           <Qr text={inviteLink(state.room.code)} label="참가 QR 코드" />
         </div>
       </div>
       <Prompt text={t.prompt ?? ""} className={`tv-prompt${Array.from(t.prompt ?? "").length > 26 ? " long" : ""}`} />
       <div className="tv-pick-foot">
         <div>
-          <p className="tv-do">{left > 0 ? "폰에서 이 주제에 어울리는 곡을 하나 내 주세요" : "모두 냈어요. 호스트가 듣기를 시작해 주세요"}</p>
+          <p className="tv-do">{left > 0 ? "폰에서 어울리는 곡을 하나 내 주세요" : "모두 냈어요. 곧 첫 곡이 나와요"}</p>
           <Pickers people={state.participants} />
         </div>
         <LineFigure name="turntable" className="tv-figure small" fallback={null} />
@@ -257,7 +258,7 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
       <div className="tv-listen-head">
         <p className="tv-eyebrow">{t.prompt}</p>
         <div className="tv-late">
-          <p className="tv-lead">늦게 온 사람</p>
+          <p className="tv-lead">늦게 왔다면 여기로</p>
           <Qr text={inviteLink(state.room.code)} label="참가 QR 코드" />
         </div>
       </div>
@@ -271,7 +272,7 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
           {song.platform === "youtube" && song.thumbnail && <img className={`tv-cover${started && !info.error ? " gone" : ""}`} src={fillThumb(song.thumbnail)} alt="" />}
           {ended && song.platform === "youtube" && (
             <div className="ended-cover">
-              <p>{song.rated < song.raters ? "폰에서 점수를 매겨 주세요" : "잘 들었어요"}</p>
+              <p>{song.rated < song.raters ? "폰에서 점수를 눌러 주세요" : "잘 들었어요"}</p>
               <button onClick={() => player.current?.playFromStart()}>다시 듣기</button>
             </div>
           )}
@@ -311,11 +312,11 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
                 {song.platform === "youtube" ? "유튜브에서 틀기" : "스포티파이에서 틀기"}
               </a>
             ) : (
-              <button onClick={() => player.current?.toggle()}>{info.playing ? "멈춤" : "재생"}</button>
+              <button onClick={() => player.current?.toggle()}>{info.playing ? "멈추기" : "재생하기"}</button>
             )}
           </div>
           <div className="tv-rate">
-            {song.rated < song.raters && <p className="tv-do">폰에서 1점부터 5점까지 매겨 주세요</p>}
+            {song.rated < song.raters && <p className="tv-do">폰에서 점수를 눌러 주세요</p>}
             <RatedDots rated={song.rated} raters={song.raters} />
           </div>
         </div>
@@ -333,7 +334,7 @@ function Result({ state, revealing }: { state: RoomState; revealing: boolean }) 
   return (
     <div className="tv-result">
       <p className="tv-eyebrow">
-        라운드 {t.round + 1} / {t.rounds} 결과
+        주제 {t.round + 1}/{t.rounds} 결과
       </p>
       <h1 className="tv-result-prompt">{result.prompt}</h1>
       <RoundRanking result={result} reveal={play} />
@@ -352,17 +353,16 @@ function Final({ state, celebrate }: { state: RoomState; celebrate: boolean }) {
         <p className="tv-eyebrow">{winners.length > 1 ? "오늘의 공동 우승" : "오늘의 우승"}</p>
         <h1 className={`tv-winner${winners.length > 2 ? " several" : ""}`}>{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</h1>
         <Standings rows={t.standings} />
-        <p className="tv-lead tv-rule">{RULE}</p>
       </div>
       {best.length > 0 && (
         <div className="tv-best">
           <p className="tv-best-head">
-            가장 높은 점수를 받은 곡 · {best.map((s) => s.submitter).join(", ")} 님
+            가장 높은 점수를 받은 곡
           </p>
           {best[0].thumbnail && <img src={fillThumb(best[0].thumbnail)} alt="" />}
-          <p className="tv-best-title">{best.map((s) => s.title).join(", ")}</p>
+          <p className="tv-best-title">{best.length > 2 ? `${best[0].title} 외 ${best.length - 1}곡` : best.map((s) => s.title).join(", ")}</p>
           <p className="tv-artist">
-            {best.length === 1 && best[0].artist && `${best[0].artist} · `}
+            {best.length === 1 && `${best[0].submitter} 님이 낸 곡 · `}
             평균 {fmtScore(best[0].average)}점
           </p>
         </div>
@@ -408,7 +408,7 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
       </button>
       {state.isHost && state.room.status === "collecting" && (
         <button className="small" disabled={busy || state.participants.length < 2} onClick={() => step("start")}>
-          시작하기
+          첫 주제 열기
         </button>
       )}
       {state.isHost && playing && next && (
