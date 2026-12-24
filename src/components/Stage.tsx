@@ -77,8 +77,8 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
 
   const decided = b.matches.filter((m) => !m.isBye && m.winner).length;
   const undo = useCallback(async () => {
-    if (decided && (await act("/undo", { decided }))) flash("바로 앞에서 고른 것을 되돌렸어요");
-  }, [act, flash, decided]);
+    if (decided) await act("/undo", { decided });
+  }, [act, decided]);
 
   const pick = useCallback(
     async (side: Side) => {

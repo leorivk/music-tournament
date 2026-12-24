@@ -16,7 +16,7 @@
 .contender-actions kbd { margin-left: 0.6rem; opacity: 0.6; background: none; box-shadow: inset 0 0 0 1px currentColor; font-weight: 400; }
 .clip-progress.idle { visibility: visible; min-height: 6px; }
 .art-play { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border-radius: 0; background: #000 center / cover no-repeat; }
-.art-play:hover:not(:disabled) { transform: none; background-color: #000; }
+.art-play:hover:not(:disabled) { transform: none; background: #000 center / cover no-repeat; }
 .play-mark { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 52px; padding: 0 1.6rem 0 1.4rem; border-radius: 9999px; background: rgba(18, 18, 18, 0.82); color: #fff; font-size: 1.0625rem; font-weight: 700; }
 .play-mark::before { content: ""; border-left: 13px solid currentColor; border-top: 8px solid transparent; border-bottom: 8px solid transparent; }
 .play-mark kbd { background: none; box-shadow: inset 0 0 0 1px currentColor; opacity: 0.6; font-weight: 400; }
@@ -26,14 +26,13 @@
 @media (max-width: 1023px) {
   .stage .round-label { font-size: 1.625rem; }
   .stage .versus { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .stage .player-frame.youtube { aspect-ratio: auto; height: clamp(120px, calc((100dvh - 400px) / 2), 56vw); }
+  .stage .player-frame.youtube { aspect-ratio: auto; height: clamp(120px, calc((100dvh - 450px) / 2), 56vw); }
   .stage .player-frame.spotify { aspect-ratio: auto; height: 88px; }
   .stage .player-frame.spotify .sp-art { display: none; }
   .stage .contender { gap: 0.55rem; }
   .stage .contender-title { font-size: 1.125rem; -webkit-line-clamp: 1; }
   .stage .contender-artist { font-size: 0.875rem; margin: 0; }
   .stage .clip-progress { min-height: 1rem; }
-  .stage .clip-progress.idle { min-height: 0; margin: -0.55rem 0 0; }
   .stage .contender-actions button { min-height: 48px; font-size: 1rem; }
   .stage .vs { width: auto; height: auto; background: none; box-shadow: none; color: var(--muted); font-size: 0.8125rem; margin: 0.6rem auto; }
   .play-mark { min-height: 48px; }

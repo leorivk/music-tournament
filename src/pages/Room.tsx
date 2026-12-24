@@ -310,7 +310,7 @@ export default function Room({ code }: { code: string }) {
       )}
       {state.theme && <ThemeRoom state={state} act={act} busy={busy} flash={flash} code={code} apply={apply} celebrate={celebrate} />}
 
-      {isHost && !state.theme && !focus && !ended && <HostDock state={state} act={act} busy={busy} draft={draft} />}
+      {isHost && !state.theme && !focus && !ended && <HostDock state={state} act={act} busy={busy} draft={draft} flash={flash} />}
 
       {room.status === "collecting" && !state.theme && (
         <div className="collect-cols">
@@ -389,13 +389,17 @@ function RoomBand({ state, stepIndex, owner, settingsButton }: { state: RoomStat
 // ---------------------------------------------------------------- 호스트 진행 버튼
 
 /** 단계마다 호스트가 할 일 하나. 모두 끝내서 눌러도 좋은 때에만 큰 색 버튼이 된다 */
-function HostDock({ state, act, busy, draft }: { state: RoomState; act: Act; busy: boolean; draft: boolean }) {
+function HostDock({ state, act, busy, draft, flash }: { state: RoomState; act: Act; busy: boolean; draft: boolean; flash: Flash }) {
   const { room, me } = state;
   if (room.status === "revealed")
     return (
       <Dock>
         {state.canReopen && (
-          <Go key="reopen" className="ghost" disabled={busy} onClick={() => act("/reopen")}>
+          <Go key="reopen" className="ghost" disabled={busy} onClick={async () => {
+            const next = await act("/reopen");
+            // 모두 정해진 만큼 냈으면 다시 받아도 낼 칸이 없다
+            if (next && next.participants.every((p) => p.count >= next.room.perPerson)) flash("모두 다 냈어요. 더 받으려면 설정에서 곡 수를 늘려 주세요");
+          }}>
             곡 더 받기
           </Go>
         )}
@@ -413,10 +417,10 @@ function HostDock({ state, act, busy, draft }: { state: RoomState; act: Act; bus
   const ready = !waiting && !alone && !few && !draft;
   const note = draft
     ? "붙여 넣은 곡을 먼저 내 주세요"
-    : alone
-      ? "친구가 들어오면 이름이 보여요"
-      : few
-        ? "두 곡이 모이면 공개할 수 있어요"
+    : few
+      ? "두 곡이 모이면 공개할 수 있어요"
+      : alone
+        ? "아직 혼자예요. 친구를 불러 주세요"
         : !waiting
           ? "모두 냈어요. 이제 공개해 주세요"
           : waiting === 1 && meLeft
@@ -482,6 +486,7 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
         </label>
         )}
       </div>}
+      {collecting && !theme && state.participants.some((p) => p.count > room.perPerson) && <p className="hint">이미 낸 곡은 그대로 있어요</p>}
       {!locked && <p className="hint">곡이 더 많으면 한 사람당 한 곡은 남기고 무작위로 줄여요</p>}
       <Hosts state={state} act={act} busy={busy} flash={flash} />
       {/* 링크에 넣을 열쇠는 방을 만든 기기나 진행자 링크를 연 기기에만 있다 */}
@@ -533,7 +538,7 @@ function Hosts({ state, act, busy, flash }: { state: RoomState; act: Act; busy: 
         ))}
       </ul>
       {adding ? (
-        <MemberPicker code={state.room.code} busy={busy} onAdd={add} onClose={close} />
+        <MemberPicker code={state.room.code} busy={busy} onAdd={add} />
       ) : (
         <button ref={addButton} className="outline host-add" onClick={() => setAdding(true)}>
           호스트 추가하기
@@ -543,7 +548,7 @@ function Hosts({ state, act, busy, flash }: { state: RoomState; act: Act; busy: 
   );
 }
 
-function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: boolean; onAdd: (m: Member[]) => void; onClose: () => void }) {
+function MemberPicker({ code, busy, onAdd }: { code: string; busy: boolean; onAdd: (m: Member[]) => void }) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState("");
   const [tries, setTries] = useState(0);
@@ -614,12 +619,9 @@ function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: bool
           {shown.length === 0 && <li className="muted small member-none">찾는 회원이 없어요</li>}
         </ul>
       )}
-      <div className="row wrap">
+      <div className="picker-add">
         <button className="primary" disabled={busy || chosen.length === 0} onClick={() => onAdd(chosen)}>
           {chosen.length ? `${chosen.length}명을 호스트로 추가하기` : "추가할 사람을 골라 주세요"}
-        </button>
-        <button className="ghost" onClick={onClose}>
-          닫기
         </button>
       </div>
     </div>
@@ -685,7 +687,8 @@ function MySongs({ state, act, code, flash, onAdded, onDraft }: { state: RoomSta
         <LineFigure name="turntable" className="wait-figure" fallback={null}>
           <div className="wait-note">
             <h2>다 냈어요</h2>
-            <p className="muted">{state.isHost ? "모두 내면 공개해 주세요" : "호스트가 공개하면 여기에 모든 곡이 나와요"}</p>
+            {/* 호스트가 할 일은 아래 버튼 위에 적혀 있다 */}
+            {!state.isHost && <p className="muted">호스트가 공개하면 여기에 모든 곡이 나와요</p>}
           </div>
         </LineFigure>
       )}
@@ -1241,6 +1244,11 @@ function Result({ state, act, busy }: { state: RoomState; act: Act; busy: boolea
         )}
       </section>
       <Playlists state={state} act={act} busy={busy} />
+      {state.isHost && b && (
+        <Go className="ghost back-step" disabled={busy} onClick={() => act("/undo", { decided: b.matches.filter((m) => !m.isBye && m.winner).length })}>
+          결승 다시 고르기
+        </Go>
+      )}
       {b && (
         <details className="block fold" open={wide}>
           <summary>대진표 보기</summary>

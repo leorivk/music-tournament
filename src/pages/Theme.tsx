@@ -406,7 +406,8 @@ function Pick({ state, flash, code, apply, onDraft }: Props & { onDraft: (on: bo
                 <LineFigure name="turntable" className="wait-figure" fallback={null}>
                   <div className="wait-note">
                     <h2>곡을 냈어요</h2>
-                    <p className="muted">{left > 0 ? "모두 내면 큰 화면에서 같이 들어요" : "곧 큰 화면에서 첫 곡이 나와요"}</p>
+                    {/* 모두 낸 뒤에 호스트가 할 일은 아래 버튼 위에 적혀 있다 */}
+                    {(left > 0 || !state.isHost) && <p className="muted">{left > 0 ? "모두 내면 큰 화면에서 같이 들어요" : "곧 큰 화면에서 첫 곡이 나와요"}</p>}
                   </div>
                 </LineFigure>
               )}
@@ -581,6 +582,7 @@ function RoundResult({ state, opened }: Props & { opened: boolean }) {
           {more && t.round > 0 && (
             <section className="block scene-in">
               <h3>지금까지 순위</h3>
+              <p className="muted rank-by">이긴 주제가 많은 순이에요</p>
               <Standings rows={t.standings} />
             </section>
           )}
@@ -644,6 +646,7 @@ function Final({ state, act, busy, code, celebrate }: Props) {
       </section>
       <section className="block">
         <h2>전체 순위</h2>
+        <p className="muted rank-by">이긴 주제가 많은 순이에요</p>
         <Standings rows={t.standings} />
       </section>
       <Playlists state={state} act={act} busy={busy} />
