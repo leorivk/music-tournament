@@ -12,6 +12,8 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
   useLayoutEffect(() => {
     const d = ref.current;
     d?.showModal();
+    // 닫기 버튼에 포커스가 가 있으면 엔터 한 번에 창이 닫힌다
+    d?.focus();
     return () => d?.close();
   }, []);
   return (
@@ -19,6 +21,7 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
       ref={ref}
       className={`sheet${wide ? " wide" : ""}`}
       aria-label={title}
+      tabIndex={-1}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

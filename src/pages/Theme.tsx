@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { RoomState } from "../../shared/types";
 import { MAX_ROUNDS, PROMPT_MAX, SCORES, tidy, type ThemeSong, type ThemeView } from "../../shared/theme";
@@ -9,7 +9,8 @@ import { InviteButton } from "../components/Invite";
 import { Sheet } from "../components/Sheet";
 import { LineFigure } from "../components/LineFigure";
 import { SongCard } from "../components/SongCard";
-import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, revealGap, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
+import { Pickers, Prompt, RatedDots, revealGap, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
+import { useRetry } from "../net";
 import { fillThumb } from "../thumb";
 import { useWide } from "../useWide";
 import { AddSong, BandArt, Confetti, How, Join, PasteHelp, Playlists, Settings, type Act, type Flash } from "./Room";
@@ -36,8 +37,12 @@ let lastScene: { code: string; scene: string } | null = null;
 export function ThemeRoom(props: Props) {
   const { state, act } = props;
   const t = state.theme!;
-  const opened = useOpened(t, useJustRevealed(t));
+  // 큰 화면이 꺼져 있으면 거기서 먼저 볼 것이 없으니 폰에서 바로 보여 준다
+  const seen = useOpened(t, useJustRevealed(t));
+  const opened = seen || screenOff(t);
   const rating = useRating(act);
+  // 붙여 넣고 아직 안 낸 곡이 있으면 듣기로 넘기지 않는다
+  const [draft, setDraft] = useState(false);
   const status = state.room.status;
   // 단계가 바뀌면 새 화면의 맨 위부터 보인다
   const scene = status === "playing" ? `${t.round}:${t.phase}` : status;
@@ -51,22 +56,24 @@ export function ThemeRoom(props: Props) {
   return (
     <>
       <div className="theme-body" key={`${t.round}:${t.phase}`}>
-        {t.phase === "pick" ? <Pick {...props} /> : t.phase === "listen" ? <Listen {...props} rating={rating} /> : <RoundResult {...props} opened={opened} />}
+        {t.phase === "pick" ? <Pick {...props} onDraft={setDraft} /> : t.phase === "listen" ? <Listen {...props} rating={rating} /> : <RoundResult {...props} opened={opened} />}
       </div>
       {/* 아래에 붙는 것은 떠오르는 움직임 밖에 둔다. 안에 있으면 버튼이 잠깐 위로 튄다 */}
       {late && <Join state={state} act={act} note={late} />}
-      {state.isHost ? <HostSteps {...props} opened={opened} key={`steps:${t.round}:${t.phase}`} /> : t.phase === "listen" && <RateDock state={state} rating={rating} />}
+      {state.isHost ? <HostSteps {...props} opened={opened} draft={draft} key={`steps:${t.round}:${t.phase}`} /> : t.phase === "listen" && <RateDock state={state} rating={rating} />}
     </>
   );
 }
 
 /** 늦게 온 사람이 지금 들어오면 무엇부터 할 수 있는지. 더 할 게 없으면 빈 글 */
 function lateNote(t: ThemeView): string {
-  if (t.phase === "pick") return "들어오면 이번 주제부터 바로 곡을 낼 수 있어요.";
+  if (t.phase === "pick") return "들어오면 이번 주제부터 바로 곡을 낼 수 있어요";
   const more = t.round + 1 < t.rounds;
-  if (t.phase === "listen") return more ? "들어오면 바로 점수를 매길 수 있어요. 곡은 다음 주제부터 내요." : "마지막 라운드예요. 들어오면 점수를 매길 수 있어요.";
-  return more ? "들어오면 다음 주제부터 곡을 낼 수 있어요." : "";
+  if (t.phase === "listen") return more ? "들어오면 바로 점수를 매길 수 있어요. 곡은 다음 주제부터 내요" : "마지막 주제예요. 들어오면 점수를 매길 수 있어요";
+  return more ? "들어오면 다음 주제부터 곡을 낼 수 있어요" : "";
 }
+
+const screenOff = (t: ThemeView) => !!t.screen && !t.screen.on;
 
 /** 폰이 먼저 결과를 말해 버리지 않게, 큰 화면에서 순위가 다 열릴 때까지는 false */
 function useOpened(t: ThemeView, revealing: boolean): boolean {
@@ -107,13 +114,13 @@ function Gathering({ state, act, busy, flash, code, apply }: Props) {
                   {!tvOn && <OpenScreen code={room.code} title={room.title} flash={flash} />}
                 </li>
                 <li className={enough ? "done" : ""}>
-                  <h3>{enough ? `${people.length}명이 모였어요` : "친구 부르기"}</h3>
+                  <h3>친구 부르기</h3>
                   {!enough && <p className="muted">링크를 보내거나, 큰 화면의 QR 코드를 찍게 해 주세요</p>}
                   <InviteButton className={tvOn && !enough ? "primary" : ""} code={room.code} title={room.title} flash={flash} />
                 </li>
                 <li>
                   <h3>주제 정하기</h3>
-                  <p className="muted">주제마다 한 곡씩 내요. 비워 두면 알아서 정해져요</p>
+                  <p className="muted">주제마다 한 곡씩 내요</p>
                   <PromptEditor t={t} code={code} apply={apply} flash={flash} flush={flush} note={minutes > 0 && enough ? `모두 약 ${duration(minutes)} 걸려요` : undefined} />
                 </li>
               </ol>
@@ -197,6 +204,8 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
   // 글을 적어 둔 칸을 빼면 되돌릴 수 있게 기억한다. 맨 뒤가 마지막에 뺀 것
   const [removed, setRemoved] = useState<{ at: number; text: string }[]>([]);
   const [justSaved, setJustSaved] = useState(false);
+  // 저장하지 못한 채로 화면에만 있는 주제가 있는지
+  const [unsaved, setUnsaved] = useState(false);
   const known = useRef(saved);
   const sent = useRef("");
   const boxes = useRef<(HTMLTextAreaElement | null)[]>([]);
@@ -226,18 +235,28 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
       try {
         apply(await api<RoomState>(`/rooms/${code}`, { body: { prompts: list }, method: "PATCH", room: code }));
         setJustSaved(true);
+        setUnsaved(false);
         return true;
-      } catch (err) {
-        flash(`주제를 저장하지 못했어요. ${(err as Error).message}`);
+      } catch {
+        setUnsaved(true);
         return false;
       }
     }));
   useEffect(() => {
-    flush.current = save;
+    flush.current = async () => {
+      const ok = await save();
+      if (!ok) flash("주제를 아직 저장하지 못했어요. 저장되면 넘어갈 수 있어요");
+      return ok;
+    };
     return () => {
       flush.current = null;
     };
   });
+
+  // 연결이 돌아오면 못 한 저장을 이어서 한다
+  const again = useRef(() => {});
+  again.current = () => void (unsaved && save());
+  useRetry(useCallback(() => again.current(), []));
 
   const set = (i: number, v: string) => {
     setJustSaved(false);
@@ -304,7 +323,7 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
                 value={row}
                 maxLength={PROMPT_MAX}
                 enterKeyHint={i + 1 < rows.length ? "next" : "done"}
-                placeholder={i === 0 ? "예: 비 오는 날 듣고 싶은 곡" : "비워 두면 자동으로 나와요"}
+                placeholder={i === 0 ? "예: 비 오는 날 듣고 싶은 곡" : "비워 두면 알아서 정해져요"}
                 aria-label={`${i + 1}번째 주제`}
                 onChange={(e) => set(i, e.target.value.replace(/\n/g, " "))}
                 onBlur={() => leave(i)}
@@ -341,9 +360,18 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
         )}
         {note && <span className="muted small">{note}</span>}
       </div>
-      <p className="muted small" role="status">
-        {justSaved && same(wanted(), saved) ? "저장했어요" : "적으면 저절로 저장돼요"}
-      </p>
+      {unsaved ? (
+        <p className="error unsaved" role="alert">
+          아직 저장하지 못했어요
+          <button type="button" className="link" onClick={() => void save()}>
+            다시 저장하기
+          </button>
+        </p>
+      ) : (
+        <p className="muted small" role="status">
+          {justSaved && same(wanted(), saved) ? "저장했어요" : "적으면 저절로 저장돼요"}
+        </p>
+      )}
     </div>
   );
 }
@@ -359,7 +387,7 @@ function RoundLabel({ t, extra }: { t: ThemeView; extra?: string }) {
   );
 }
 
-function Pick({ state, flash, code, apply }: Props) {
+function Pick({ state, flash, code, apply, onDraft }: Props & { onDraft: (on: boolean) => void }) {
   const t = state.theme!;
   const [changing, setChanging] = useState(false);
   const mine = state.me?.entries[0];
@@ -378,13 +406,13 @@ function Pick({ state, flash, code, apply }: Props) {
                 <LineFigure name="turntable" className="wait-figure" fallback={null}>
                   <div className="wait-note">
                     <h2>곡을 냈어요</h2>
-                    <p className="muted">{state.isHost ? "모두 내면 듣기를 시작해 주세요" : "모두 내면 큰 화면에서 같이 들어요"}</p>
+                    <p className="muted">{left > 0 ? "모두 내면 큰 화면에서 같이 들어요" : "곧 큰 화면에서 첫 곡이 나와요"}</p>
                   </div>
                 </LineFigure>
               )}
               <SongCard song={mine}>
                 <button className="ghost" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
-                  {changing ? "안 바꿀래요" : "곡 바꾸기"}
+                  {changing ? "그대로 두기" : "곡 바꾸기"}
                 </button>
               </SongCard>
               {changing && (
@@ -395,6 +423,7 @@ function Pick({ state, flash, code, apply }: Props) {
                     code={code}
                     flash={flash}
                     replace={mine.id}
+                    onDraft={onDraft}
                     onAdded={(s) => {
                       setChanging(false);
                       apply(s);
@@ -407,13 +436,13 @@ function Pick({ state, flash, code, apply }: Props) {
             <>
               <h2>{left === 1 ? "나만 남았어요. 한 곡 내 주세요" : "어울리는 곡을 하나 내 주세요"}</h2>
               <PasteHelp />
-              <AddSong theme code={code} onAdded={apply} flash={flash} />
+              <AddSong theme code={code} onAdded={apply} onDraft={onDraft} flash={flash} />
             </>
           )}
         </section>
       )}
       <section className="block">
-        <h3>{left <= 0 ? "모두 냈어요" : left === 1 && state.me && !mine ? "다른 사람은 모두 냈어요" : `${left}명이 고르고 있어요`}</h3>
+        <h3>{left <= 0 ? "모두 냈어요" : `${left}명이 고르고 있어요`}</h3>
         <Pickers people={state.participants} me={state.me?.nickname} />
       </section>
     </>
@@ -473,6 +502,7 @@ function Listen({ state, rating }: Props & { rating: Rating }) {
   const { scoreOf, rate } = rating;
   const blank = (s: ThemeSong) => !s.mine && s.myScore === null;
   const missed = earlier.filter((s) => blank(s) && scoreOf(s) === null).length;
+  const onlyMe = !!state.me && !song.mine && scoreOf(song) === null && song.raters - song.rated === 1;
   // 안 매긴 곡이 먼저, 그다음은 최근에 들은 순서
   const list = [...earlier].reverse().sort((a, b) => Number(blank(b)) - Number(blank(a)));
   return (
@@ -488,11 +518,13 @@ function Listen({ state, rating }: Props & { rating: Rating }) {
           </p>
         )}
         {state.isHost && state.me && !song.mine && <RateNow song={song} rating={rating} />}
-        <RatedDots rated={song.rated} raters={song.raters} />
+        {/* 나만 남았을 때는 점수 버튼 위의 말이 이미 알려 준다 */}
+        {!onlyMe && <RatedDots rated={song.rated} raters={song.raters} />}
       </section>
+      {/* 지금 곡의 점수 버튼과 헷갈리지 않게, 지난 곡의 버튼은 접어 둔다 */}
       {earlier.some((s) => !s.mine) && state.me && (
-        <section className="block">
-          <h3>{missed ? `점수를 안 준 곡이 ${missed}곡 있어요` : "앞에 들은 곡"}</h3>
+        <details className="block fold">
+          <summary>{missed ? `앞에 나온 ${missed}곡에 점수를 안 줬어요` : "앞에 나온 곡 점수 바꾸기"}</summary>
           <ul className="earlier">
             {list.map((s) => (
               <li key={s.id}>
@@ -501,7 +533,7 @@ function Listen({ state, rating }: Props & { rating: Rating }) {
               </li>
             ))}
           </ul>
-        </section>
+        </details>
       )}
     </>
   );
@@ -545,14 +577,14 @@ function RoundResult({ state, opened }: Props & { opened: boolean }) {
           <section className="scene-in">
             <RoundRanking result={result} />
           </section>
-          {/* 마지막 라운드에서는 순위를 보여 주지 않는다. 우승은 큰 화면에서 먼저 나온다 */}
-          {more && (
+          {/* 첫 주제 뒤에는 바로 위 결과와 같은 순위라 두 번 보여 주지 않는다. 마지막 주제 뒤에는 우승이 먼저 나와야 한다 */}
+          {more && t.round > 0 && (
             <section className="block scene-in">
               <h3>지금까지 순위</h3>
               <Standings rows={t.standings} />
             </section>
           )}
-          {!state.isHost && <p className="next-note">{more ? "호스트가 넘기면 여기에 다음 주제가 나와요" : "마지막 주제였어요. 우승은 큰 화면에서 나와요"}</p>}
+          {!state.isHost && <p className="next-note">{more ? "호스트가 넘기면 여기에 다음 주제가 나와요" : screenOff(t) ? "마지막 주제였어요. 곧 우승이 나와요" : "마지막 주제였어요. 우승은 큰 화면에서 나와요"}</p>}
         </>
       ) : (
         <section className="look-up">
@@ -578,7 +610,11 @@ function Final({ state, act, busy, code, celebrate }: Props) {
     return () => window.clearTimeout(timer);
   }, [waiting]);
   const winners = winnersOf(t);
-  const best = bestSongs(t);
+  // 우승한 사람이 낸 곡 가운데 점수가 가장 높은 곡의 표지. 다른 사람의 곡이 우승한 것처럼 보이지 않게
+  const art = t.results
+    .flatMap((r) => r.songs)
+    .filter((s) => s.thumbnail && winners.some((w) => w.nickname === s.submitter))
+    .sort((a, b) => (b.average ?? 0) - (a.average ?? 0))[0]?.thumbnail;
   if (waiting)
     return (
       <section className="look-up">
@@ -589,20 +625,19 @@ function Final({ state, act, busy, code, celebrate }: Props) {
   return (
     <>
       <section className="theme-final">
-        {best[0]?.thumbnail && (
+        {art && (
           <>
-            <BandArt src={fillThumb(best[0].thumbnail)} />
-            <img className="final-art" src={fillThumb(best[0].thumbnail)} alt="" />
+            <BandArt src={fillThumb(art)} />
+            <img className="final-art" src={fillThumb(art)} alt="" />
           </>
         )}
         {celebrate && winners.length > 0 && <Confetti />}
         <div>
           <p className="final-eyebrow">{winners.length > 1 ? "오늘의 공동 우승" : "오늘의 우승"}</p>
           <p className="final-name">{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</p>
-          {best.length > 0 && (
+          {winners.length > 0 && (
             <p className="muted">
-              {best.length === 1 ? `가장 높은 점수는 ${best[0].submitter} 님의 ` : "가장 높은 점수는 "}
-              <strong>{best.length > 2 ? `${best[0].title} 외 ${best.length - 1}곡` : best.map((s) => s.title).join(", ")}</strong>, 평균 {fmtScore(best[0].average)}점
+              주제 {t.results.length}개 중 {winners[0].wins}번 1위
             </p>
           )}
         </div>
@@ -622,7 +657,7 @@ function Final({ state, act, busy, code, celebrate }: Props) {
       </div>
       {state.isHost && (
         <Go className="ghost back-step" disabled={busy} onClick={() => act("/step", { step: "back", at: t.at })}>
-          끝내기 전으로 돌아가기
+          우승 공개 전으로 돌아가기
         </Go>
       )}
     </>
@@ -639,17 +674,21 @@ interface Next {
   note: string;
   /** 1초마다 바뀌는 글이라 화면 읽기 프로그램이 매번 읽지 않게 한다 */
   counting?: boolean;
-  /** 큰 화면이 꺼져 있어서, 넘기기보다 켜는 것이 먼저다 */
-  screenOff?: boolean;
+  /** 큰 화면이 꺼져 있다. now는 넘기기보다 켜는 것이 먼저일 때 */
+  screenOff?: "now" | "later";
 }
+
+/** 뒤로 가는 버튼에도 어디로 가는지 적는다 */
+export const backLabel = (t: ThemeView) => (t.phase === "pick" ? "앞 주제 결과" : t.phase === "listen" ? (t.pos === 0 ? "곡 다시 받기" : "이전 곡") : "마지막 곡");
 
 /** 지금 단계에서 앞으로 넘기는 버튼의 이름, 넘겨도 좋은 때인지, 왜 그런지 한 줄 */
 export function nextStep(state: RoomState, opened = true, left = state.theme!.screen?.song?.left ?? null): Next {
   const t = state.theme!;
   const next = stepOf(state, opened, left);
-  // 전에 저장해 둔 화면에는 screen이 없을 수 있다
-  if (!t.screen || t.screen.on) return next;
-  return { ...next, ready: false, screenOff: true, note: "큰 화면이 꺼져 있어서 노래가 안 나와요" };
+  // 결과는 노래가 없어도 볼 수 있으니 큰 화면을 재촉하지 않는다
+  if (!screenOff(t) || t.phase === "result") return next;
+  if (t.phase === "listen") return { ...next, ready: false, screenOff: "now", note: "큰 화면이 꺼져 있어서 노래가 안 나와요" };
+  return next.ready ? { ...next, ready: false, screenOff: "now", note: "모두 냈어요. 큰 화면을 켜면 들을 수 있어요" } : { ...next, screenOff: "later" };
 }
 
 function stepOf(state: RoomState, opened: boolean, left: number | null): Next {
@@ -659,7 +698,7 @@ function stepOf(state: RoomState, opened: boolean, left: number | null): Next {
     const meLeft = !!state.me && !state.me.entries.length;
     if (t.submitted < 2) return { label: "첫 곡 듣기", ready: false, blocked: true, note: "두 곡이 모이면 들을 수 있어요" };
     if (waiting <= 0) return { label: "첫 곡 듣기", ready: true, note: "모두 냈어요. 이제 들어 볼까요?" };
-    return { label: `모인 ${t.submitted}곡만 듣기`, ready: false, note: !meLeft ? `${waiting}명이 아직 고르고 있어요` : waiting === 1 ? "내 곡만 내면 다 모여요" : `나까지 ${waiting}명이 아직 안 냈어요` };
+    return { label: `모인 ${t.submitted}곡만 듣기`, ready: false, note: !meLeft ? `${waiting}명이 아직 고르고 있어요` : waiting === 1 ? "내 곡만 내면 다 모여요" : `나 포함 ${waiting}명이 아직 고르고 있어요` };
   }
   if (t.phase === "listen") {
     const song = t.songs[t.pos];
@@ -677,9 +716,9 @@ function stepOf(state: RoomState, opened: boolean, left: number | null): Next {
     return { label, ready: false, counting: true, note: left === null ? "곡이 나오고 있어요" : `곡이 ${fmtTime(left)} 남았어요` };
   }
   const more = t.round + 1 < t.rounds;
-  const label = more ? "다음 주제 열기" : "우승 공개하기";
+  const label = more ? "다음 주제 열기" : "우승자 공개하기";
   if (!opened) return { label, ready: false, note: "큰 화면에서 점수를 공개하는 중이에요" };
-  return { label, ready: true, note: more ? "다 봤으면 다음 주제로 넘어가요" : "마지막 주제였어요. 우승은 큰 화면에서 나와요" };
+  return { label, ready: true, note: more ? "다 봤으면 다음 주제로 넘어가요" : "마지막 주제였어요" };
 }
 
 /** 큰 화면의 곡이 몇 초 남았는지. 소식 사이에도 1초마다 줄어든다 */
@@ -717,19 +756,15 @@ function OpenScreen({ code, title, flash }: { code: string; title: string; flash
         <Go className={wide ? "" : "primary"} onClick={send}>
           {SHARES ? "이 주소 보내기" : "주소 복사하기"}
         </Go>
-        {!wide && (
-          <a className="button ghost" href={`/tv/${code}`} target="_blank" rel="noreferrer">
-            이 폰에서 열기
-          </a>
-        )}
       </div>
     </div>
   );
 }
 
-function HostSteps({ state, act, busy, flash, opened }: Props & { opened: boolean }) {
+function HostSteps({ state, act, busy, flash, opened, draft }: Props & { opened: boolean; draft: boolean }) {
   const t = state.theme!;
-  const next = nextStep(state, opened, useLeft(t));
+  const left = useLeft(t);
+  const next: Next = draft ? { ...nextStep(state, opened, left), ready: false, blocked: true, screenOff: undefined, note: "붙여 넣은 곡을 먼저 내 주세요" } : nextStep(state, opened, left);
   const [turnOn, setTurnOn] = useState(false);
   const step = (s: string) => act("/step", { step: s, at: t.at });
   const first = t.phase === "pick" && t.round === 0;
@@ -739,14 +774,14 @@ function HostSteps({ state, act, busy, flash, opened }: Props & { opened: boolea
   }, [next.screenOff]);
   return (
     <>
-      <Dock note={next.note} strong={next.ready || next.screenOff} counting={next.counting}>
+      <Dock note={next.note} strong={next.ready || draft || next.screenOff === "now"} counting={next.counting}>
         {!first && (
           <Go className="ghost" disabled={busy} onClick={() => step("back")}>
-            이전
+            {backLabel(t)}
           </Go>
         )}
         {next.screenOff && (
-          <button className="main primary" onClick={() => setTurnOn(true)}>
+          <button className={next.screenOff === "now" ? "main primary" : ""} onClick={() => setTurnOn(true)}>
             큰 화면 켜기
           </button>
         )}
@@ -785,7 +820,7 @@ export function PlaySettings({ state, act, busy, flash, code, apply, onClose }: 
               })
             }
           >
-            여기까지만 하고 우승 공개하기
+            여기까지만 하고 우승자 공개하기
           </Go>
           <p className="hint">결과가 나온 주제까지만 세어요</p>
         </section>

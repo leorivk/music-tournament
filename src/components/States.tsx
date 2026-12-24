@@ -22,7 +22,7 @@ export function Notice({ title, children, action }: { title: string; children?: 
 }
 
 /** 처음부터 불러오지 못했을 때. 다시 이어지면 저절로 열리고, 기다리기 싫으면 누른다 */
-export function CannotOpen({ what, note = "인터넷 연결을 확인해 주세요. 이어지면 저절로 열려요." }: { what: string; note?: string }) {
+export function CannotOpen({ what, note = "연결되면 저절로 열려요. 계속 이러면 인터넷을 확인해 주세요" }: { what: string; note?: string }) {
   return (
     <Notice title={what} action={<RetryButton primary />}>
       {note}
@@ -51,12 +51,22 @@ export function RetryButton({ primary }: { primary?: boolean }) {
 /** 보던 화면은 그대로 두고 위에 뜨는 알림 */
 export function LostBar() {
   const lost = useLost();
+  const [trying, setTrying] = useState(false);
   if (!lost) return null;
   return (
     <div className="lost" role="status">
-      <span>연결이 끊겼어요. 다시 잇고 있어요</span>
-      <button type="button" className="link" onClick={retryNow}>
-        지금 잇기
+      <span>연결이 끊겼어요</span>
+      <button
+        type="button"
+        className="link"
+        disabled={trying}
+        onClick={() => {
+          setTrying(true);
+          window.setTimeout(() => setTrying(false), 1500);
+          retryNow();
+        }}
+      >
+        {trying ? "연결하는 중…" : "다시 연결하기"}
       </button>
     </div>
   );
@@ -84,7 +94,7 @@ export class Boundary extends Component<{ children: ReactNode }, { broken: boole
       <main className="page narrow">
         <div className="missing-note plain">
           <h1>화면을 열지 못했어요</h1>
-          <p className="muted">방과 곡은 그대로 있어요. 다시 열면 이어서 볼 수 있어요.</p>
+          <p className="muted">방과 곡은 그대로 있어요. 다시 열면 이어서 볼 수 있어요</p>
           <button type="button" className="primary" onClick={() => location.reload()}>
             다시 열기
           </button>

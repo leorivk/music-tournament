@@ -43,12 +43,12 @@ export function DeleteRoom({ state }: { state: RoomState }) {
           <h3>이 방 지우기</h3>
           {room.status === "playing" && <p className="error">지금 진행 중이에요. 지우면 같이 보던 사람들의 화면에서도 바로 사라져요.</p>}
           <p className="small">
-            곡 {room.entryCount}개와 {state.theme ? "점수" : "대진표"}가 모두 지워지고 되살릴 수 없어요.
+            {room.entryCount > 0 ? `곡 ${room.entryCount}개와 결과까지 모두 지워지고` : "방이 지워지고"} 되살릴 수 없어요.
             {state.playlists.some((p) => p.url) && " 이미 만든 플레이리스트는 스포티파이와 유튜브에 그대로 남아요."}
           </p>
           <label className="small">
             <span>
-              지우려면 방 이름 <strong>{room.title}</strong> 을 똑같이 적어 주세요.
+              지우려면 방 이름을 그대로 적어 주세요: <strong>{room.title}</strong>
             </span>
             <input ref={input} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" aria-invalid={!!error} />
           </label>
@@ -59,7 +59,7 @@ export function DeleteRoom({ state }: { state: RoomState }) {
           )}
           <div className="row wrap">
             <button type="button" disabled={busy} onClick={close}>
-              안 지우기
+              그대로 두기
             </button>
             <button className="danger" disabled={busy || !sameTitle(typed, room.title)}>
               {busy ? "지우는 중…" : "이 방 지우기"}

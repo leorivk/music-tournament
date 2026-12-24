@@ -30,6 +30,7 @@ dialog.sheet .sheet-head { background: var(--surface-2); }
 @media (min-width: 1024px) {
   dialog.sheet { margin: auto; width: min(440px, calc(100vw - 2rem)); max-height: 86vh; border-radius: 12px; }
   dialog.sheet.wide { width: min(620px, calc(100vw - 2rem)); }
+  dialog.sheet.wide:has(.bracket) { width: min(1120px, calc(100vw - 2rem)); }
   .sheet-body { padding: 1rem 1.5rem 1.5rem; }
   .sheet-head { margin: 0 -1.5rem; padding: 0.25rem 0.75rem 0.25rem 1.5rem; }
 }
@@ -49,12 +50,13 @@ dialog.sheet .sheet-head { background: var(--surface-2); }
   .dock > * { pointer-events: auto; }
   .dock-row > .main { flex: 1; min-height: 52px; font-size: 1rem; }
   .page:has(.dock) { padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }
-  .page:has(.dock) .toast { bottom: calc(8rem + env(safe-area-inset-bottom)); }
+  .page:has(.dock) .toast[popover] { bottom: calc(8rem + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 1024px) {
   .shell .page > .dock { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 1.5rem; }
   .shell .page > .dock .dock-note { font-size: 1rem; text-align: left; }
   .dock-row > .main { min-height: 48px; padding: 0 1.75rem; font-size: 1rem; }
+  .shell .page > .dock .dock-row { margin-left: auto; }
 }
 
 /* ── 칸 아래 한 줄 ── */
@@ -63,3 +65,6 @@ dialog.sheet .sheet-head { background: var(--surface-2); }
 input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--danger); }
 /* 창 바탕과 버튼 바탕이 같은 색이라 글자처럼 보이지 않게 */
 .sheet button:not(.ghost, .link, .primary, .danger, .outline), .sheet a.button:not(.ghost, .primary) { background: var(--raised); }
+dialog.sheet:focus { outline: none; }
+/* 알림은 화면 맨 위 층(popover)에 뜬다. 브라우저가 붙이는 기본 모양을 지운다 */
+.toast[popover] { inset: auto auto 1.25rem 50%; margin: 0; border: 0; overflow: visible; }

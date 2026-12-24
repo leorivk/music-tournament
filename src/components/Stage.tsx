@@ -89,10 +89,10 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
       const title = pair[side]?.title;
       const next = await act(`/matches/${match.id}`, { side });
       if (!next) return setPicked(null);
-      // 끝난 뒤에는 우승 화면이 말해 주니 알림을 띄우지 않는다
-      if (next.room.status === "finished") return;
+      // 진행 중에는 위에 되돌리기가 늘 있다. 우승 화면에는 없으니 잘못 골랐을 때 돌아갈 길을 알림에 둔다
+      if (next.room.status !== "finished") return;
       const count = next.bracket!.matches.filter((m) => !m.isBye && m.winner).length;
-      flash(`'${title}' 골랐어요`, () => act("/undo", { decided: count }));
+      flash(`'${title}' 우승으로 골랐어요`, () => act("/undo", { decided: count }));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [match?.id, busy, act, flash, refs, pair.a?.id, pair.b?.id],
@@ -207,7 +207,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                   <h2 className="contender-title" title={song.title}>
                     {song.title}
                   </h2>
-                  {song.artist && <p className="contender-artist">{song.artist}</p>}
+                  {(song.artist || song.submitter) && <p className="contender-artist">{[song.artist, song.submitter && `${song.submitter} 님이 낸 곡`].filter(Boolean).join(" · ")}</p>}
                 </div>
                 <ClipProgress progress={progress[side]} playing={playing[side]} />
                 {playerError[side] && (

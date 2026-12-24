@@ -45,3 +45,5 @@
   .stage-top .back { font-size: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { .versus { animation: none; } }
+.art-play:focus-visible { outline: none; }
+.art-play:focus-visible .play-mark { outline: 3px solid #fff; outline-offset: 3px; }

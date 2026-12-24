@@ -33,6 +33,8 @@ function useInvite(code?: string): Invite {
 /** 지금 이 방에 들어가면 바로 참가할 수 있는지. 토너먼트는 곡을 모으는 동안만, 주제 선곡은 끝나기 전까지 */
 const joinable = (s: RoomState) => (s.theme ? s.room.status !== "finished" : s.room.status === "collecting");
 
+const sameName = (a: string, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
+
 // 처음 한 번: 본명과 닉네임. 참가 링크로 왔으면 이름을 적고 바로 그 방에 들어간다
 export default function Welcome({ code }: { code?: string }) {
   const [realName, setRealName] = useState("");
@@ -41,6 +43,10 @@ export default function Welcome({ code }: { code?: string }) {
   // 칸 바로 아래에 무엇이 빠졌는지 적는다
   const [tried, setTried] = useState(false);
   const [error, setError] = useState("");
+  // 이 방에서 이미 쓰는 닉네임이라 못 들어간 이름
+  const [taken, setTaken] = useState("");
+  // 내 정보는 만들었는데 방에는 못 들어간 상태. 이름을 고치면 새로 만들지 않고 이것을 고친다
+  const made = useRef<Profile | null>(null);
   const realRef = useRef<HTMLInputElement>(null);
   const nickRef = useRef<HTMLInputElement>(null);
   const found = useInvite(code);
@@ -52,15 +58,26 @@ export default function Welcome({ code }: { code?: string }) {
     setTried(true);
     if (!realName.trim()) return realRef.current?.focus();
     if (!nickname.trim()) return nickRef.current?.focus();
+    if (sameName(taken, nickname)) return nickRef.current?.focus();
     setBusy(true);
     setError("");
     try {
-      const me = await api<Profile>("/users", { body: { realName, nickname } });
+      const me: Profile = made.current
+        ? { ...made.current, ...(await api<Partial<Profile>>("/users/me", { body: { realName, nickname }, method: "PATCH", user: made.current.token })) }
+        : await api<Profile>("/users", { body: { realName, nickname } });
+      made.current = me;
       if (invite && code && joinable(invite)) {
-        // 못 들어가면(그사이 시작한 방 등) 방 화면에서 까닭을 보여 준다
-        await api<RoomState>(`/rooms/${code}/join`, { body: {}, user: me.token })
-          .then((s) => writeStateCache(code, s))
-          .catch(() => {});
+        try {
+          writeStateCache(code, await api<RoomState>(`/rooms/${code}/join`, { body: {}, user: me.token }));
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409 && err.message.includes("닉네임이 이미")) {
+            setTaken(nickname);
+            setBusy(false);
+            nickRef.current?.focus();
+            return;
+          }
+          // 그사이 시작한 방처럼 다른 까닭이면 방 화면에서 보여 준다
+        }
       }
       setProfile(me);
     } catch (err) {
@@ -76,7 +93,7 @@ export default function Welcome({ code }: { code?: string }) {
       </main>
     );
   const noReal = tried && !realName.trim();
-  const noNick = tried && !nickname.trim();
+  const noNick = tried && !nickname.trim() ? "닉네임을 적어 주세요" : taken && sameName(taken, nickname) ? "이 방에 같은 닉네임이 있어요. 다르게 적어 주세요" : "";
   return (
     <main className="page welcome" aria-busy={found === "loading"}>
       <header className="hero">
@@ -111,9 +128,9 @@ export default function Welcome({ code }: { code?: string }) {
           </label>
           <label>
             닉네임
-            <input ref={nickRef} value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="방에서 보일 이름" maxLength={20} autoComplete="nickname" aria-invalid={noNick} aria-describedby="nick-help" />
+            <input ref={nickRef} value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="방에서 보일 이름" maxLength={20} autoComplete="nickname" aria-invalid={!!noNick} aria-describedby="nick-help" />
             <span id="nick-help" className={noNick ? "error" : "field-help"}>
-              {noNick ? "닉네임을 적어 주세요" : "모두에게 이렇게 보여요"}
+              {noNick || "모두에게 이렇게 보여요"}
             </span>
           </label>
           {error && (
