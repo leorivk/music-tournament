@@ -1,5 +1,6 @@
 import { fillThumb } from "../thumb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { THEME_NAME, THEME_SHORT } from "../../shared/theme";
 import type { LinkPreview, Member, PlaylistProvider, PlaylistView, RoomState, RoomStatus, Song } from "../../shared/types";
 import { api, ApiError, copyText, fmtTime, getProfile, hostLink, inviteLink, parseTimeInput, tokens } from "../api";
 import { ignoreShortcut } from "../keys";
@@ -29,7 +30,7 @@ const TOURNAMENT_STEPS: StepItem[] = [
 ];
 const THEME_STEPS: StepItem[] = [
   { status: "collecting", label: "모이기" },
-  { status: "playing", label: "음감회" },
+  { status: "playing", label: THEME_SHORT },
   { status: "finished", label: "결과" },
 ];
 const stepsOf = (state: RoomState) => (state.theme ? THEME_STEPS : TOURNAMENT_STEPS);
@@ -369,7 +370,7 @@ function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number })
         <img className="band-cover logo-cover" src="/logo.png" alt="" />
       )}
       <div className="band-text">
-        <div className="band-eyebrow">{state.theme && room.status !== "playing" ? `주제 음감회 · ${statusLabel(room)}` : statusLabel(room)}</div>
+        <div className="band-eyebrow">{state.theme && room.status !== "playing" ? `${THEME_NAME} · ${statusLabel(room)}` : statusLabel(room)}</div>
         <h1 id="room-title" tabIndex={-1} className={`band-title${room.title.length > 12 ? " long" : ""}`} title={room.title}>
           {room.title}
         </h1>

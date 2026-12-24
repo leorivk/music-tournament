@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { THEME_NAME, THEME_SHORT } from "../../shared/theme";
 import type { RoomState } from "../../shared/types";
 import { api, ApiError, fmtTime, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
@@ -77,7 +78,7 @@ export default function Screen({ code }: { code: string }) {
     return (
       <main className="tv tv-center">
         <h1>{error ? "방을 찾지 못했어요" : "토너먼트 방이에요"}</h1>
-        <p className="muted">{error || "큰 화면은 주제 음감회 방에서만 써요. 토너먼트는 호스트의 방 화면을 그대로 띄워 주세요."}</p>
+        <p className="muted">{error || `큰 화면은 ${THEME_NAME} 방에서만 써요. 토너먼트는 호스트의 방 화면을 그대로 띄워 주세요.`}</p>
         <Link className="button" href={error ? "/" : `/r/${code}`}>
           {error ? "처음으로" : "방으로 가기"}
         </Link>
@@ -132,7 +133,7 @@ function Lobby({ state }: { state: RoomState }) {
   return (
     <div className="tv-lobby">
       <div>
-        <p className="tv-eyebrow">주제 음감회</p>
+        <p className="tv-eyebrow">{THEME_NAME}</p>
         <h1 className="tv-title">{state.room.title}</h1>
         <div className="tv-join">
           <Qr text={inviteLink(state.room.code)} label="참가 QR 코드" />
@@ -354,7 +355,7 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
       </button>
       {state.isHost && state.room.status === "collecting" && (
         <button className="small" disabled={busy || state.participants.length < 2} onClick={() => step("start")}>
-          음감회 시작
+          {THEME_SHORT} 시작
         </button>
       )}
       {state.isHost && playing && next && (

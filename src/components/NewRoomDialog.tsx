@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useProfile } from "../api";
 import type { RoomMode } from "../../shared/types";
 import { createRoom } from "../rooms";
-import { ModePicker } from "./ModePicker";
+import { focusModes, ModePicker } from "./ModePicker";
 
 // 넓은 화면에서 '새 방'을 누르면 가운데에 뜨는 창.
 // 사이드바의 '+ 새 방', 홈의 새 방 카드, 방이 없을 때의 버튼, 결과 화면의 버튼이 모두 이 창을 연다.
@@ -20,10 +20,10 @@ export function openNewRoom(): boolean {
 export function NewRoomDialog() {
   const profile = useProfile();
   const ref = useRef<HTMLDialogElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const defaultTitle = profile ? `${profile.nickname}의 음모론` : "";
   const [title, setTitle] = useState(defaultTitle);
-  const [mode, setMode] = useState<RoomMode>("tournament");
+  const [mode, setMode] = useState<RoomMode | null>(null);
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // 창 안에서 누르고 바깥에서 뗀 경우(글자를 드래그로 고르다 밖으로 나간 경우)는 닫지 않는다
@@ -35,11 +35,11 @@ export function NewRoomDialog() {
       const d = ref.current;
       if (!d || d.open) return;
       setTitle(defaultTitle);
-      setMode("tournament");
+      setMode(null);
+      setMissing(false);
       setError("");
       setBusy(false);
       d.showModal();
-      requestAnimationFrame(() => input.current?.select());
     }
     window.addEventListener(EVENT, open);
     return () => {
@@ -54,6 +54,11 @@ export function NewRoomDialog() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!mode) {
+      setMissing(true);
+      focusModes(e.currentTarget as HTMLElement);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -82,17 +87,24 @@ export function NewRoomDialog() {
       <form className="modal-body" onSubmit={submit}>
         <h2 id="new-room-title">새 방 만들기</h2>
         <p className="muted small">만든 뒤 방 주소를 친구들에게 보내면 돼요.</p>
+        <ModePicker
+          value={mode}
+          missing={missing}
+          onChange={(m) => {
+            setMode(m);
+            setMissing(false);
+          }}
+        />
         <label className="modal-field">
           <span>방 이름</span>
-          <input ref={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={defaultTitle || "방 이름"} maxLength={60} aria-invalid={!!error} />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={defaultTitle || "방 이름"} maxLength={60} aria-invalid={!!error} />
         </label>
-        <ModePicker value={mode} onChange={setMode} />
         {error && <p className="error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button type="button" className="ghost" onClick={close}>
             취소
           </button>
-          <button className="primary" disabled={busy}>
+          <button className={mode ? "primary" : ""} disabled={busy}>
             {busy ? "만드는 중…" : "만들기"}
           </button>
         </div>

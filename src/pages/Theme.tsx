@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { RoomState } from "../../shared/types";
-import { drawPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, SCORES, type ThemeSong, type ThemeView } from "../../shared/theme";
+import { drawPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, SCORES, THEME_SHORT, type ThemeSong, type ThemeView } from "../../shared/theme";
 import { copyText, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
 import { SongCard } from "../components/SongCard";
@@ -120,7 +120,7 @@ function Gathering({ state, act, busy, flash }: Props) {
                   <h3>시작하기</h3>
                   <p className="muted small">{enough ? `지금 ${people.length}명이에요. 다 왔으면 눌러 주세요. 첫 주제가 바로 나와요.` : "두 명이 모이면 시작할 수 있어요."}</p>
                   <button className={enough ? "primary" : ""} disabled={busy || !enough} onClick={async () => (await saveDraft(act, draft)) && act("/start")}>
-                    음감회 시작
+                    {THEME_SHORT} 시작
                   </button>
                 </li>
               </ol>
