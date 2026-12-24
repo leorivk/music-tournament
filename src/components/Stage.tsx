@@ -46,6 +46,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
   const [heard, setHeard] = useState<Record<Side, boolean>>({ a: false, b: false });
   // 듣기를 누른 곡. 누르고 나면 표지를 걷어서, 소리가 안 나오는 폰에서는 영상을 직접 누를 수 있다
   const [asked, setAsked] = useState<Record<Side, boolean>>({ a: false, b: false });
+  const [starting, setStarting] = useState<Side | null>(null);
   const [playerError, setPlayerError] = useState<Record<Side, PlayerInfo | null>>({ a: null, b: null });
   const [picked, setPicked] = useState<Side | null>(null);
   const [showBracket, setShowBracket] = useState(false);
@@ -62,6 +63,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
     setAsked({ a: false, b: false });
     setPlayerError({ a: null, b: null });
     setPicked(null);
+    setStarting(null);
     setActive("a");
   }, [match?.id]);
 
@@ -72,9 +74,16 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
       else refs[side].current?.toggle();
       setActive(side);
       setAsked((v) => ({ ...v, [side]: true }));
+      setStarting(side);
     },
     [refs],
   );
+  // 누른 뒤 소리가 나기까지. 끝내 안 나오면 다시 누를 수 있게 듣기로 돌아온다
+  useEffect(() => {
+    if (!starting) return;
+    const timer = window.setTimeout(() => setStarting(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [starting]);
 
   // 다음 경기로 막 넘어왔을 때 한 번 더 눌린 화살표가 안 들은 경기를 정하지 않게
   const moved = useJustMoved(String(match?.id ?? ""));
@@ -129,6 +138,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
 
   function onInfo(side: Side, song: Song, info: PlayerInfo) {
     setPlaying((p) => (p[side] === info.playing ? p : { ...p, [side]: info.playing }));
+    if (info.playing || info.error) setStarting((s) => (s === side ? null : s));
     if (info.playing) {
       setActive(side);
       setEnded((e) => (e[side] ? { ...e, [side]: false } : e));
@@ -233,8 +243,8 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                       {song.platform === "youtube" ? "유튜브에서 듣기" : "스포티파이에서 듣기"}
                     </a>
                   ) : !onArt(side, song) && (
-                    <button className={listenNext === side ? "primary" : ""} onClick={() => playSide(side, ended[side])} aria-label={`${song.title} ${playing[side] ? "멈추기" : "듣기"}`}>
-                      {playing[side] ? "멈추기" : ended[side] ? "다시 듣기" : heard[side] ? "이어 듣기" : "듣기"}
+                    <button className={listenNext === side && starting !== side ? "primary" : ""} onClick={() => playSide(side, ended[side])} aria-label={`${song.title} ${playing[side] ? "멈추기" : "듣기"}`}>
+                      {playing[side] ? "멈추기" : starting === side && !heard[side] ? "불러오는 중" : ended[side] ? "다시 듣기" : heard[side] ? "이어 듣기" : "듣기"}
                       {wide && <kbd>{side === "a" ? 1 : 2}</kbd>}
                     </button>
                   )}
