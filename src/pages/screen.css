@@ -13,6 +13,7 @@
 .tv-controls { right: calc(var(--u) * 1.5); bottom: calc(var(--u) * 1.5); }
 .tv .lost { font-size: calc(var(--u) * 1.4); }
 .tv-result { padding-bottom: calc(var(--u) * 5); }
-.tv h1, .tv h2, .tv-do, .tv-lead { text-wrap: balance; }
+.tv h1, .tv h2, .tv-do, .tv-lead, .tv-join-lead { text-wrap: balance; }
+.tv-rank-by { margin-top: calc(var(--u) * 1.2); }
 .tv .standings li.st-head { font-size: calc(var(--u) * 1.5); }
 .tv .rated { font-size: calc(var(--u) * 1.8); }

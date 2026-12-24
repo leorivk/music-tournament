@@ -44,7 +44,9 @@ function useStableOrder(rooms: RoomSummary[] | null): RoomSummary[] | null {
 }
 
 function Sidebar() {
-  const rooms = useStableOrder(useRooms());
+  // 방 목록 화면과 같은 순서: 진행 중인 방이 먼저, 그 안에서 내가 들어간 방이 먼저
+  const at = (r: RoomSummary) => (r.status === "finished" ? 2 : 0) + (r.isHost || r.cohost || r.joined ? 0 : 1);
+  const rooms = useStableOrder(useRooms())?.slice().sort((a, b) => at(a) - at(b)) ?? null;
   const path = usePath();
   const current = path.match(/^\/r\/([A-Za-z0-9]+)/)?.[1]?.toUpperCase();
 

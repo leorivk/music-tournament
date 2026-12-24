@@ -14,7 +14,7 @@ import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
 import { Link } from "../router";
 import { fillThumb } from "../thumb";
 import { Confetti, tidyState } from "./Room";
-import { backLabel, nextStep } from "./Theme";
+import { backLabel, nextStep, RANK_BY, useJustMoved } from "./Theme";
 import "./screen.css";
 
 // 주제 선곡의 큰 화면. TV나 노트북에서 /tv/코드 를 열어 두면 여기서 곡이 나온다.
@@ -354,6 +354,7 @@ function Final({ state, celebrate }: { state: RoomState; celebrate: boolean }) {
         <p className="tv-eyebrow">{winners.length > 1 ? "오늘의 공동 우승" : "오늘의 우승"}</p>
         <h1 className={`tv-winner${winners.length > 2 ? " several" : ""}`}>{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</h1>
         <Standings rows={t.standings} />
+        <p className="tv-lead tv-rank-by">{RANK_BY}</p>
       </div>
       {best.length > 0 && (
         <div className="tv-best">
@@ -378,6 +379,7 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
   const t = state.theme!;
   const playing = state.room.status === "playing";
   const next = playing ? nextStep(state) : null;
+  const moved = useJustMoved(t.at);
   useEffect(() => {
     let timer = window.setTimeout(() => setAwake(false), 4000);
     const wake = () => {
@@ -396,12 +398,12 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
     const onKey = (e: KeyboardEvent) => {
       if (ignoreShortcut(e)) return;
       if (e.key.toLowerCase() === "f") toggleFullscreen();
-      else if (state.isHost && playing && e.key === "ArrowRight" && !next?.blocked) step("next");
+      else if (state.isHost && playing && e.key === "ArrowRight" && !next?.blocked && !moved) step("next");
       else if (state.isHost && playing && e.key === "ArrowLeft") step("back");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.isHost, playing, next?.blocked, step]);
+  }, [state.isHost, playing, next?.blocked, moved, step]);
   return (
     // 넘길 때가 됐거나 곡이 안 나오면, 마우스를 움직이지 않아도 다음 버튼이 보인다
     <div className={`tv-controls${awake || (state.isHost && (next?.ready || t.screen?.song?.problem)) ? "" : " asleep"}`}>
@@ -420,7 +422,7 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
               {backLabel(t)}
             </button>
           )}
-          <button className={`small${next.ready ? " primary" : ""}`} disabled={busy || !!next.blocked} onClick={() => step("next")}>
+          <button className={`small${next.ready ? " primary" : ""}`} disabled={busy || moved || !!next.blocked} onClick={() => step("next")}>
             {next.label}
           </button>
         </>

@@ -29,6 +29,8 @@ interface Props {
   celebrate?: boolean;
 }
 
+export const RANK_BY = "이긴 주제가 많은 순, 같으면 점수 합이 높은 순이에요";
+
 export const screenLink = (code: string) => `${location.origin}/tv/${code}`;
 
 // 끝날 때 방 화면의 틀이 바뀌어 이 화면이 새로 만들어지므로, 컴포넌트 밖에 기억해 둔다
@@ -477,7 +479,7 @@ function RateNow({ song, rating: { scoreOf, rate } }: { song: ThemeSong; rating:
   return (
     <div className="rate-box">
       <p className="rate-ask" role="status">
-        {score === null ? onlyMe ? "나만 남았어요. 점수를 눌러 주세요" : "들으면서 점수를 눌러 주세요" : `${score}점을 줬어요. 다시 누르면 바뀌어요`}
+        {score === null ? onlyMe ? "나만 남았어요. 점수를 눌러 주세요" : "들으면서 점수를 눌러 주세요" : `${score}점을 줬어요. 다른 점수를 누르면 바뀌어요`}
       </p>
       <Rater value={score} onRate={(n) => rate(song, n)} label={`${song.title} 점수`} />
     </div>
@@ -582,7 +584,7 @@ function RoundResult({ state, opened }: Props & { opened: boolean }) {
           {more && t.round > 0 && (
             <section className="block scene-in">
               <h3>지금까지 순위</h3>
-              <p className="muted rank-by">이긴 주제가 많은 순이에요</p>
+              <p className="muted rank-by">{RANK_BY}</p>
               <Standings rows={t.standings} />
             </section>
           )}
@@ -646,7 +648,7 @@ function Final({ state, act, busy, code, celebrate }: Props) {
       </section>
       <section className="block">
         <h2>전체 순위</h2>
-        <p className="muted rank-by">이긴 주제가 많은 순이에요</p>
+        <p className="muted rank-by">{RANK_BY}</p>
         <Standings rows={t.standings} />
       </section>
       <Playlists state={state} act={act} busy={busy} />
@@ -679,6 +681,16 @@ interface Next {
   counting?: boolean;
   /** 큰 화면이 꺼져 있다. now는 넘기기보다 켜는 것이 먼저일 때 */
   screenOff?: "now" | "later";
+}
+
+/** 넘기는 버튼을 빠르게 두 번 눌러 다음 것까지 지나치지 않게, 화면이 바뀐 직후에는 잠깐 쉰다 */
+export function useJustMoved(at: string): boolean {
+  const [seen, setSeen] = useState(at);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSeen(at), 1200);
+    return () => window.clearTimeout(timer);
+  }, [at]);
+  return seen !== at;
 }
 
 /** 뒤로 가는 버튼에도 어디로 가는지 적는다 */
@@ -738,7 +750,8 @@ function useLeft(t: ThemeView): number | null {
 
 /** 큰 화면을 켜는 법. PC라면 이 기기에서 열고, 폰이라면 TV나 노트북에서 열 주소를 준다 */
 function OpenScreen({ code, title, flash }: { code: string; title: string; flash: Flash }) {
-  const wide = useWide();
+  // 창을 좁혀 둔 노트북도 이 기기에서 열 수 있다. 폰만 아니면 된다
+  const wide = useWide() || matchMedia("(hover: hover) and (pointer: fine)").matches;
   const send = async () => {
     if ((await sendLink(`${title} 큰 화면`, screenLink(code))) === "copied") flash("큰 화면 주소를 복사했어요");
   };
@@ -769,6 +782,7 @@ function HostSteps({ state, act, busy, flash, opened, draft }: Props & { opened:
   const left = useLeft(t);
   const next: Next = draft ? { ...nextStep(state, opened, left), ready: false, blocked: true, screenOff: undefined, note: "붙여 넣은 곡을 먼저 내 주세요" } : nextStep(state, opened, left);
   const [turnOn, setTurnOn] = useState(false);
+  const moved = useJustMoved(t.at);
   const step = (s: string) => act("/step", { step: s, at: t.at });
   const first = t.phase === "pick" && t.round === 0;
   // 큰 화면이 켜지면 켜는 법 창은 할 일을 다 했다
@@ -788,7 +802,7 @@ function HostSteps({ state, act, busy, flash, opened, draft }: Props & { opened:
             큰 화면 켜기
           </button>
         )}
-        <Go className={`main${next.ready ? " primary" : ""}`} disabled={busy || !!next.blocked} onClick={() => step("next")}>
+        <Go className={`main${next.ready ? " primary" : ""}`} disabled={busy || moved || !!next.blocked} onClick={() => step("next")}>
           {next.label}
         </Go>
       </Dock>
