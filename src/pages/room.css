@@ -33,7 +33,12 @@
 .join-inline { display: flex; flex-direction: column; gap: 0.75rem; align-items: flex-start; }
 .lead-note { margin: 0.35rem 0 1rem; }
 .fold { margin-top: 2rem; }
-.fold summary { cursor: pointer; font-weight: 700; min-height: 44px; align-content: center; }
+/* 접어 둔 것을 여는 줄도 다른 버튼과 같은 모양으로. 브라우저의 세모는 재생 버튼처럼 보인다 */
+.fold summary { display: flex; width: fit-content; align-items: center; justify-content: center; min-height: 44px; padding: 0.6rem 1.1rem; border-radius: 9999px; background: var(--surface-2); color: var(--text); font-size: 0.875rem; font-weight: 700; cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
+.fold summary::-webkit-details-marker { display: none; }
+@media (hover: hover) { .fold summary:hover { background: var(--raised); } }
+.center-fold summary { margin: 0 auto; }
+.fold[open] .when-closed, .fold:not([open]) .when-open { display: none; }
 .playlist-row { background: none; padding: 0; }
 
 .toast { display: flex; align-items: center; gap: 0.5rem; width: max-content; }

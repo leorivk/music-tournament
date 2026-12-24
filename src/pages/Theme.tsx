@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { RoomState } from "../../shared/types";
 import { MAX_ROUNDS, PROMPT_MAX, SCORES, tidy, type ThemeSong, type ThemeView } from "../../shared/theme";
 import { api, ApiError, fmtTime, sendLink, SHARES } from "../api";
+import { FoldLabel } from "../components/FoldLabel";
 import { Dock } from "../components/Dock";
 import { Go } from "../components/Go";
 import { InviteButton } from "../components/Invite";
@@ -527,8 +528,8 @@ function Listen({ state, rating }: Props & { rating: Rating }) {
       </section>
       {/* 지금 곡의 점수 버튼과 헷갈리지 않게, 지난 곡의 버튼은 접어 둔다 */}
       {earlier.some((s) => !s.mine) && state.me && (
-        <details className="block fold">
-          <summary>{missed ? `앞에 나온 ${missed}곡에 점수를 안 줬어요` : "앞에 나온 곡 점수 바꾸기"}</summary>
+        <details className="block fold center-fold">
+          <FoldLabel closed={missed ? `앞에 나온 ${missed}곡에 점수 주기` : "앞에 나온 곡 점수 바꾸기"} open="앞에 나온 곡 접기" />
           <ul className="earlier">
             {list.map((s) => (
               <li key={s.id}>
