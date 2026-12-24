@@ -206,7 +206,7 @@ function useAfterSave() {
 const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * 주제 개수를 정하고 하나씩 적는다. 칸을 벗어나거나 개수를 바꾸면 바로 저장된다.
+ * 주제 개수를 정하고 하나씩 적는다. 손을 멈추거나 칸을 벗어나거나 개수를 바꾸면 바로 저장된다.
  * 진행 중에는 앞의 locked개를 못 고친다.
  */
 function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = false, note }: { t: ThemeView; code: string; apply: (s: RoomState) => void; flash: (m: string) => void; flush: Flush; locked?: number; playing?: boolean; note?: string }) {
@@ -269,6 +269,12 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
     if (playing && i === t.round && !tidy(rows[i] ?? "")) return set(i, saved[i] ?? "");
     void save();
   };
+  // 칸을 벗어나지 않고 화면을 떠나도 남도록, 손을 멈추면 저장한다
+  useEffect(() => {
+    if (same(wanted(), known.current) || (playing && !tidy(rows[t.round] ?? ""))) return;
+    const timer = setTimeout(() => void save(), 800);
+    return () => clearTimeout(timer);
+  }, [rows]);
   const least = Math.max(1, locked, playing ? t.round + 1 : 0);
   const kept = rows.slice(count).filter((r) => tidy(r)).length;
   return (
