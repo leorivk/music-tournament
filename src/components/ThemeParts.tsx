@@ -46,7 +46,7 @@ export function RatedDots({ rated, raters }: { rated: number; raters: number }) 
           <span key={i} className={i < rated ? "on" : ""} />
         ))}
       </span>
-      <span>{all ? "모두 점수를 매겼어요" : `낸 사람 빼고 ${raters}명 중 ${rated}명이 매겼어요`}</span>
+      <span>{all ? "모두 점수를 매겼어요" : `${raters - rated}명이 아직 안 매겼어요`}</span>
     </div>
   );
 }
@@ -139,7 +139,7 @@ export function Standings({ rows }: { rows: ThemeStanding[] }) {
       <li className="st-head" aria-hidden>
         <span />
         <span />
-        <span>이긴 라운드</span>
+        <span>이긴 주제</span>
         <span className="st-points">점수 합</span>
       </li>
       {rows.map((s) => (

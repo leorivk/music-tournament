@@ -1,0 +1,74 @@
+/* 방 화면: 상자 대신 여백으로 나눈다 */
+.block { margin-top: 2rem; }
+.block h2 { font-size: 1.25rem; letter-spacing: -0.01em; text-wrap: balance; }
+.room-head { gap: 0.4rem; padding-top: 0; }
+.room-head h1 { font-size: 1.75rem; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.room-owner { color: var(--muted); font-size: 0.875rem; margin-top: 0.25rem; }
+.room-head .steps { margin-top: 0.75rem; }
+/* 글은 지금 단계만 */
+.steps li { padding-top: 0.6rem; min-height: 2rem; white-space: nowrap; }
+.steps li:not(.now) { color: transparent; }
+.steps li.now { font-size: 0.875rem; }
+.band { align-items: flex-end; }
+.band > .ghost, .winner-main > .ghost { align-self: flex-end; color: var(--text); }
+.band-cover { width: 176px; height: 176px; border-radius: 10px; }
+.band-title { margin-top: 0.2rem; }
+
+.my-songs .paste-help { margin-top: 0.35rem; }
+.my-songs .add-song { margin-top: 1rem; }
+.my-songs .wait-figure { width: 200px; }
+.wait-figure, .making-figure { --hairline-plate: var(--bg); }
+.wait-note h2 { font-size: 1.5rem; }
+.url-field { position: relative; }
+.url-field input { padding-right: 6rem; min-height: 52px; }
+.url-field button { position: absolute; right: 4px; top: 4px; min-height: 44px; }
+.preview { background: none; padding: 0; }
+.preview .song-card .thumb { width: 112px; height: 63px; }
+.add-song .submit { min-height: 52px; font-size: 1rem; }
+.song-card { background: none; padding: 0.35rem 0; }
+.song-card .thumb { width: 52px; height: 52px; border-radius: 6px; box-shadow: none; }
+.song-list { gap: 0.35rem; }
+.people .real, .pickers .real { font-weight: 400; color: var(--muted); }
+.invite-button { margin-top: 1rem; }
+.join-inline { display: flex; flex-direction: column; gap: 0.75rem; align-items: flex-start; }
+.lead-note { margin: 0.35rem 0 1rem; }
+.fold { margin-top: 2rem; }
+.fold summary { cursor: pointer; font-weight: 700; min-height: 44px; align-content: center; }
+.playlist-row { background: none; padding: 0; }
+
+.toast { display: flex; align-items: center; gap: 0.5rem; width: max-content; }
+.toast:has(button) { pointer-events: auto; padding: 0.25rem 0.5rem 0.25rem 1.25rem; }
+.toast button.link { color: inherit; font-weight: 700; padding: 0 0.75rem; white-space: nowrap; }
+
+/* 관전: 두 곡의 표지를 크게 */
+.watch { text-align: left; margin-top: 1.25rem; }
+.watch .round-label { font-size: 1.75rem; }
+.last-winner { margin-top: 0.25rem; }
+.last-winner strong { color: var(--text); }
+.duel { display: grid; gap: 0.5rem; margin-top: 1rem; position: relative; }
+.duel-song { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--surface-2); display: flex; align-items: flex-end; }
+.duel-song img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.duel-song::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgba(0, 0, 0, 0.82)); }
+.duel-text { position: relative; z-index: 1; padding: 0.9rem 1rem; min-width: 0; }
+.duel-text h2 { font-size: 1.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.duel-text p { color: rgba(255, 255, 255, 0.82); font-size: 0.875rem; }
+.duel .vs { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); width: 2.75rem; height: 2.75rem; font-size: 0.875rem; }
+.watch-note { margin-top: 1rem; font-size: 0.875rem; text-wrap: balance; }
+@media (min-width: 1024px) {
+  .shell .watch { padding: 0; }
+  .shell .duel { grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .duel-text h2 { font-size: 1.5rem; }
+  .duel .vs { width: 3.5rem; height: 3.5rem; }
+  .shell .collect-cols { gap: 3rem; }
+  .shell .collect-cols > * { margin-top: 0; }
+  .shell .collect-cols { margin-top: 2rem; }
+  .shell .collect-cols .block:first-child { margin-top: 0; }
+  .join-inline, .shell .collect-cols .dock { align-items: flex-start; flex-direction: column; margin-top: 1.5rem; }
+}
+
+/* 우승 */
+.winner-player { border-radius: 12px; }
+.reveal-button { margin-top: 1.25rem; min-height: 52px; }
+.winner-hero.narrow .reveal-button { width: 100%; }
+.winner-hero.narrow .band-text { width: 100%; }
+.winner-hero.narrow { padding-bottom: 0.5rem; }
