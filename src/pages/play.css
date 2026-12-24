@@ -65,3 +65,8 @@
 .unsaved { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .unsaved .link { min-height: 44px; font-weight: 700; }
 .prompt-editor .remove { min-width: 48px; }
+@media (min-width: 1024px) {
+  /* 두 칸의 제목을 같은 높이에 */
+  .shell .page > .collect-cols > *, .shell .page > .collect-cols > .theme-col > .block:first-child { margin-top: 0; }
+  .shell .page > .collect-cols { margin-top: 2rem; }
+}
