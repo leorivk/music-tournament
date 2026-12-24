@@ -239,7 +239,8 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
           const p = playerRef.current;
           if (!p) return;
           if (song.platform === "youtube") p.pauseVideo?.();
-          else if (playingRef.current) p.pause?.();
+          // 막 틀어서 아직 소리가 안 나는 곡도 멈춘다
+          else p.pause?.();
         },
       };
     },
