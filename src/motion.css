@@ -1,9 +1,9 @@
 /* 움직임: 눌렀다는 느낌과, 무엇이 바뀌었는지 알려 주는 짧은 것만 둔다.
    노래가 나오는 동안에는 스스로 움직이는 것이 없다. */
-button, a.button, .fold summary, .art-play, .room-line { transition: scale 0.12s ease-out, background-color 0.15s, color 0.15s, opacity 0.15s; }
+button, a.button, .art-play, .room-line { transition: scale 0.12s ease-out, background-color 0.15s, color 0.15s, opacity 0.15s; }
 button:hover:not(:disabled) { transform: none; }
 button:active:not(:disabled) { transform: none; scale: 0.96; }
-a.button:active, .fold summary:active { scale: 0.96; }
+a.button:active { scale: 0.96; }
 button.link:active:not(:disabled) { scale: none; opacity: 0.6; }
 /* 큰 면은 같은 비율로 줄이면 많이 움직여 보인다 */
 .sheet-main:active:not(:disabled), .dock .main:active:not(:disabled), .art-play:active:not(:disabled), .room-line:active { scale: 0.98; }
@@ -24,7 +24,7 @@ dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
 .song-card, .prompt-editor li { animation: fade 0.25s ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
-  button, a.button, .fold summary, .art-play, .room-line { transition: none; }
-  button:active:not(:disabled), a.button:active, .fold summary:active, .room-line:active { scale: none; opacity: 0.7; }
+  button, a.button, .art-play, .room-line { transition: none; }
+  button:active:not(:disabled), a.button:active, .room-line:active { scale: none; opacity: 0.7; }
   dialog.sheet[open], dialog.sheet[open]::backdrop, .toast, .people > li, .tv-people > li, .song-card, .prompt-editor li { animation: none; }
 }

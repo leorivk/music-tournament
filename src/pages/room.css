@@ -37,6 +37,10 @@
 .fold summary { display: flex; width: fit-content; align-items: center; justify-content: center; min-height: 44px; padding: 0.6rem 1.1rem; border-radius: 9999px; background: var(--surface-2); color: var(--text); font-size: 0.875rem; font-weight: 700; cursor: pointer; list-style: none; -webkit-tap-highlight-color: transparent; }
 .fold summary::-webkit-details-marker { display: none; }
 @media (hover: hover) { .fold summary:hover { background: var(--raised); } }
+@media (prefers-reduced-motion: no-preference) {
+  .fold summary { transition: scale 0.12s ease-out, background-color 0.15s; }
+  .fold summary:active { scale: 0.96; }
+}
 .center-fold summary { margin: 0 auto; }
 .fold[open] .when-closed, .fold:not([open]) .when-open { display: none; }
 .playlist-row { background: none; padding: 0; }
