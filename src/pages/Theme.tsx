@@ -491,7 +491,9 @@ function RateNow({ song, rating: { scoreOf, rate } }: { song: ThemeSong; rating:
 /** 참가자에게는 점수 버튼이 늘 같은 자리, 엄지가 닿는 아래에 있다 */
 function RateDock({ state, rating }: { state: RoomState; rating: Rating }) {
   const song = state.theme!.songs[state.theme!.pos];
-  if (!state.me || !song || song.mine) return null;
+  // PC에서는 점수 버튼이 곡 이름 아래에 있다
+  const wide = useWide();
+  if (wide || !state.me || !song || song.mine) return null;
   return (
     <Dock>
       <RateNow song={song} rating={rating} key={song.id} />
@@ -501,6 +503,8 @@ function RateDock({ state, rating }: { state: RoomState; rating: Rating }) {
 
 function Listen({ state, rating }: Props & { rating: Rating }) {
   const t = state.theme!;
+  // PC에서는 표지를 왼쪽에 크게 두고, 곡 이름과 점수, 지난 곡을 그 옆에 모은다
+  const wide = useWide();
   const song = t.songs[t.pos];
   const earlier = t.songs.slice(0, t.pos);
   if (!song) return null;
@@ -510,36 +514,40 @@ function Listen({ state, rating }: Props & { rating: Rating }) {
   const onlyMe = !!state.me && !song.mine && scoreOf(song) === null && song.raters - song.rated === 1;
   // 안 매긴 곡이 먼저, 그다음은 최근에 들은 순서
   const list = [...earlier].reverse().sort((a, b) => Number(blank(b)) - Number(blank(a)));
+  // 지금 곡의 점수 버튼과 헷갈리지 않게, 지난 곡의 버튼은 접어 둔다
+  const past = earlier.some((s) => !s.mine) && state.me && (
+    <details className="block fold center-fold">
+      <FoldLabel closed={missed ? `앞에 나온 ${missed}곡에 점수 주기` : "앞에 나온 곡 점수 바꾸기"} open="앞에 나온 곡 접기" />
+      <ul className="earlier">
+        {list.map((s) => (
+          <li key={s.id}>
+            <span className="earlier-title">{s.title}</span>
+            {s.mine ? <span className="muted small">내 곡</span> : <Rater small value={scoreOf(s)} onRate={(n) => rate(s, n)} label={`${s.title} 점수`} />}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
   return (
     <>
       <section className="listen" key={song.id}>
         <p className="listen-prompt">{t.prompt}</p>
         {song.thumbnail && <img className="listen-art" src={fillThumb(song.thumbnail)} alt="" />}
-        <h2 className="listen-title">{song.title}</h2>
-        {song.artist && <p className="muted">{song.artist}</p>}
-        {state.me && song.mine && (
-          <p className="mine-note">
-            <strong>내가 낸 곡이에요.</strong> 편하게 들어 주세요
-          </p>
-        )}
-        {state.isHost && state.me && !song.mine && <RateNow song={song} rating={rating} />}
-        {/* 나만 남았을 때는 점수 버튼 위의 말이 이미 알려 준다 */}
-        {!onlyMe && <RatedDots rated={song.rated} raters={song.raters} />}
+        <div className="listen-side">
+          <h2 className="listen-title">{song.title}</h2>
+          {song.artist && <p className="muted">{song.artist}</p>}
+          {state.me && song.mine && (
+            <p className="mine-note">
+              <strong>내가 낸 곡이에요.</strong> 편하게 들어 주세요
+            </p>
+          )}
+          {(state.isHost || wide) && state.me && !song.mine && <RateNow song={song} rating={rating} />}
+          {/* 나만 남았을 때는 점수 버튼 위의 말이 이미 알려 준다 */}
+          {!onlyMe && <RatedDots rated={song.rated} raters={song.raters} />}
+  {wide && past}
+        </div>
       </section>
-      {/* 지금 곡의 점수 버튼과 헷갈리지 않게, 지난 곡의 버튼은 접어 둔다 */}
-      {earlier.some((s) => !s.mine) && state.me && (
-        <details className="block fold center-fold">
-          <FoldLabel closed={missed ? `앞에 나온 ${missed}곡에 점수 주기` : "앞에 나온 곡 점수 바꾸기"} open="앞에 나온 곡 접기" />
-          <ul className="earlier">
-            {list.map((s) => (
-              <li key={s.id}>
-                <span className="earlier-title">{s.title}</span>
-                {s.mine ? <span className="muted small">내 곡</span> : <Rater small value={scoreOf(s)} onRate={(n) => rate(s, n)} label={`${s.title} 점수`} />}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {!wide && past}
     </>
   );
 }
