@@ -206,6 +206,12 @@ function useAfterSave() {
 
 const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
 
+/** 긴 주제도 다 보이게 칸을 글만큼 키운다 */
+function fitText(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 /**
  * 주제를 칸마다 하나씩 적는다. 칸 수가 곧 라운드 수이고, 칸마다 빼기, 아래에 추가 버튼이 있다.
  * 손을 멈추거나 칸을 벗어나거나 칸을 더하고 빼면 바로 저장된다.
@@ -298,6 +304,10 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
     const timer = setTimeout(() => void save(), 800);
     return () => clearTimeout(timer);
   }, [rows]);
+  // 글꼴이 늦게 오면 줄 수가 달라지므로 한 번 더 맞춘다
+  useEffect(() => {
+    void document.fonts?.ready.then(() => boxes.current.forEach((el) => el && fitText(el)));
+  }, []);
   /** 여기부터 뺄 수 있다 */
   const first = Math.max(locked, playing ? t.round + 1 : 0);
   const full = rows.length >= MAX_ROUNDS;
@@ -314,10 +324,7 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
               <textarea
                 ref={(el) => {
                   boxes.current[i] = el;
-                  if (!el) return;
-                  // 긴 주제도 다 보이게 글만큼 키운다
-                  el.style.height = "auto";
-                  el.style.height = `${el.scrollHeight}px`;
+                  if (el) fitText(el);
                 }}
                 rows={1}
                 value={row}
