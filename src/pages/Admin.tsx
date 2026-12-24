@@ -188,6 +188,7 @@ function AdminRoomRow({
   const [confirming, setConfirming] = useState(false);
   const [confirmCode, setConfirmCode] = useState("");
   const [link, setLink] = useState("");
+  const [renewing, setRenewing] = useState(false);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -233,14 +234,7 @@ function AdminRoomRow({
           </button>
           <button
             disabled={busy}
-            onClick={() =>
-              run(async () => {
-                const res = await call<{ code: string; hostToken: string }>(`/rooms/${room.code}/host-link`, "POST", {});
-                const url = `${location.origin}/h/${res.code}#k=${res.hostToken}`;
-                setLink(url);
-                flash((await copyText(url)) ? "새 호스트 링크를 복사했어요" : "새 호스트 링크를 만들었어요");
-              })
-            }
+            onClick={() => (setLink(""), setRenewing((v) => !v))}
           >
             호스트 링크 새로 받기
           </button>
@@ -250,9 +244,32 @@ function AdminRoomRow({
         </div>
       </div>
 
+      {renewing && (
+        <div className="admin-note">
+          <p className="small">새로 받으면 예전 호스트 링크로는 진행할 수 없어요. 방을 만든 사람의 기기는 그대로 호스트예요.</p>
+          <div className="row wrap">
+            <button onClick={() => setRenewing(false)}>그대로 두기</button>
+            <button
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  const res = await call<{ code: string; hostToken: string }>(`/rooms/${room.code}/host-link`, "POST", {});
+                  const url = `${location.origin}/h/${res.code}#k=${res.hostToken}`;
+                  setRenewing(false);
+                  setLink(url);
+                  flash((await copyText(url)) ? "새 호스트 링크를 복사했어요" : "새 호스트 링크를 만들었어요");
+                })
+              }
+            >
+              새 링크 받기
+            </button>
+          </div>
+        </div>
+      )}
+
       {link && (
         <div className="admin-note">
-          <p className="small">새 호스트 링크예요. 예전 호스트 링크는 이제 통하지 않아요. 방을 만든 사람의 기기에서는 그대로 호스트예요.</p>
+          <p className="small">새 호스트 링크예요</p>
           <input readOnly value={link} onFocus={(e) => e.target.select()} />
         </div>
       )}
@@ -294,6 +311,23 @@ function AdminRoomDetailView({ code, call, reload, flash }: { code: string; call
   const [detail, setDetail] = useState<AdminRoomDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // 빼면 되돌릴 수 없어서 한 번 더 묻는다. 지금 묻고 있는 줄
+  const [asking, setAsking] = useState("");
+  const takeOut = (id: string, label: string, go: () => unknown) =>
+    asking === id ? (
+      <>
+        <button className="ghost" onClick={() => setAsking("")}>
+          그대로 두기
+        </button>
+        <button className="danger" disabled={busy} onClick={go}>
+          {label}
+        </button>
+      </>
+    ) : (
+      <button className="ghost" disabled={busy} onClick={() => setAsking(id)}>
+        빼기
+      </button>
+    );
 
   const load = useCallback(() => {
     setError("");
@@ -336,9 +370,7 @@ function AdminRoomDetailView({ code, call, reload, flash }: { code: string; call
               <strong>{p.nickname}</strong> <span className="muted">{p.realName ?? ""} · 곡 {p.entryCount}개</span>
             </span>
             {detail.canEdit && (
-              <button className="ghost" disabled={busy} onClick={() => remove(`/rooms/${code}/participants/${p.id}`, `'${p.nickname}' 님과 낸 곡을 뺐어요`)}>
-                빼기
-              </button>
+              takeOut(p.id, p.entryCount ? "곡까지 빼기" : "빼기", () => remove(`/rooms/${code}/participants/${p.id}`, `${p.nickname} 님과 그 곡을 뺐어요`))
             )}
           </li>
         ))}
@@ -351,9 +383,7 @@ function AdminRoomDetailView({ code, call, reload, flash }: { code: string; call
               <strong>{e.title}</strong> <span className="muted">{e.artist ?? ""} · {e.submitter}</span>
             </span>
             {detail.canEdit && (
-              <button className="ghost" disabled={busy} onClick={() => remove(`/rooms/${code}/entries/${e.id}`, "곡을 뺐어요")}>
-                빼기
-              </button>
+              takeOut(e.id, "이 곡 빼기", () => remove(`/rooms/${code}/entries/${e.id}`, "곡을 뺐어요"))
             )}
           </li>
         ))}

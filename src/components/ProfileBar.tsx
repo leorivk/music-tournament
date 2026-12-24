@@ -52,14 +52,14 @@ function ProfileForm({ profile, onDone }: { profile: Profile; onDone: () => void
   return (
     <form className="stack" onSubmit={save}>
       <label>
-        닉네임
-        <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={20} autoComplete="off" />
-        <span className="field-help">모두에게 이렇게 보여요</span>
-      </label>
-      <label>
         본명
         <input value={realName} onChange={(e) => setRealName(e.target.value)} maxLength={20} autoComplete="off" />
         <span className="field-help">내가 들어간 방을 만든 사람에게만 보여요</span>
+      </label>
+      <label>
+        닉네임
+        <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={20} autoComplete="off" />
+        <span className="field-help">모두에게 이렇게 보여요</span>
       </label>
       {error && (
         <p className="error" role="alert">
