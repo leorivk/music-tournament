@@ -12,6 +12,7 @@
     <script>
       // 자바스크립트 묶음을 받는 동안 방 목록과 방 상태를 미리 불러 둔다 (src/rooms.ts의 takePreloaded가 받아 쓴다)
       (function () {
+        return; // 미리보기: 가짜 서버가 깔리기 전이라 미리 부르지 않는다
         try {
           var path = location.pathname;
           if (/^\/(admin|h\/|tv\/)/.test(path)) return;
@@ -39,6 +40,6 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/preview/entry.tsx"></script>
   </body>
 </html>

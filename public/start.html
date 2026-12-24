@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>음모론 미리보기</title>
+    <link rel="stylesheet" href="/fonts/pretendard-1.3.9/pretendard.css" />
+    <style>
+      body { margin: 0; background: #121212; color: #fff; font: 16px/1.5 Pretendard, system-ui; }
+      main { max-width: 560px; margin: 0 auto; padding: 32px 20px 64px; }
+      h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 36px 0 8px; }
+      p { color: #b3b3b3; margin: 0 0 12px; }
+      a { color: #fff; text-decoration: none; display: block; padding: 14px 0; border-bottom: 1px solid #2a2a2a; }
+      a:hover { color: #1ed760; } a.big { background: #1ed760; color: #000; font-weight: 700; border: 0; border-radius: 99px; padding: 14px 20px; margin-bottom: 10px; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>음모론 미리보기</h1>
+      <p>진짜 방과 기록은 건드리지 않아요. 친구들은 가짜라서 알아서 들어오고, 곡을 내고, 점수를 매겨요.</p>
+      <h2>한 판 해 보기</h2>
+      <a class="big" href="/?scene=m-host-live">주제 선곡, 호스트로</a>
+      <a class="big" href="/?scene=m-guest-live">주제 선곡, 참가자로</a>
+      <a class="big" href="/?scene=t-host-live">토너먼트, 호스트로</a>
+      <a class="big" href="/?scene=t-guest-live">토너먼트, 참가자로</a>
+      <div id="list"></div>
+    </main>
+    <script>
+      var S = [
+        ["첫 화면과 홈", [["new", "처음 온 사람"], ["t-new", "초대 링크로 처음 온 사람 (토너먼트)"], ["m-new", "초대 링크로 처음 온 사람 (주제 선곡)"], ["home-empty", "홈, 방이 없을 때"], ["home", "홈, 방이 여러 개"], ["home-many", "홈, 방이 아주 많을 때"], ["closed", "없는 방"], ["nope", "없는 주소"]]],
+        ["토너먼트", [["t-host-empty", "호스트, 막 만든 방"], ["t-host-collect", "호스트, 곡 모으는 중"], ["t-host-reveal", "호스트, 곡 공개"], ["t-host-play", "호스트, 대결"], ["t-host-last", "호스트, 결승"], ["t-host-done", "호스트, 결과"], ["t-host-list", "호스트, 플레이리스트"], ["t-join", "참가하기 전"], ["t-guest-collect", "참가자, 곡 내기"], ["t-guest-half", "참가자, 한 곡 냄"], ["t-guest-sent", "참가자, 다 냄"], ["t-guest-reveal", "참가자, 곡 공개"], ["t-guest-play", "참가자, 대결"], ["t-guest-done", "참가자, 결과"], ["t-late", "늦게 온 사람"]]],
+        ["주제 선곡", [["m-host-empty", "호스트, 막 만든 방"], ["m-host-gather", "호스트, 사람 모으는 중"], ["m-host-pick", "호스트, 곡 고르기"], ["m-host-all", "호스트, 모두 냄"], ["m-host-listen", "호스트, 듣기"], ["m-host-round", "호스트, 라운드 결과"], ["m-host-final", "호스트, 마지막 결과"], ["m-join", "참가하기 전"], ["m-guest-gather", "참가자, 기다리기"], ["m-guest-pick", "참가자, 곡 고르기"], ["m-guest-sent", "참가자, 곡 냄"], ["m-guest-listen", "참가자, 점수 매기기"], ["m-guest-rated", "참가자, 점수 매김"], ["m-guest-round", "참가자, 라운드 결과"], ["m-guest-final", "참가자, 마지막 결과"], ["m-late", "늦게 온 사람"]]],
+        ["큰 화면과 폰 같이 보기 (컴퓨터에서)", [["m-tv-live&go=both", "처음부터"], ["m-tv-pick&go=both", "곡 고르기"], ["m-tv-listen&go=both", "듣기"], ["m-tv-round&go=both", "라운드 결과"], ["m-tv-final&go=both", "마지막 결과"]]],
+        ["관리자", [["admin", "관리자 화면 (비밀번호 1234)"]]],
+      ];
+      document.getElementById("list").innerHTML = S.map(function (s) {
+        return "<h2>" + s[0] + "</h2>" + s[1].map(function (x) { return '<a href="/?scene=' + x[0] + '">' + x[1] + "</a>"; }).join("");
+      }).join("");
+    </script>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>미리보기: 큰 화면과 폰</title>
+  <style>
+    body { margin: 0; background: #000; height: 100vh; display: flex; gap: 12px; padding: 12px; box-sizing: border-box; align-items: center; }
+    iframe { border: 0; border-radius: 12px; background: #121212; }
+    .tv { flex: 1; min-width: 0; aspect-ratio: 16/9; max-height: 100%; }
+    .phone { width: 390px; height: min(844px, 100%); flex-shrink: 0; }
+  </style>
+  <iframe class="tv" allow="autoplay; fullscreen; encrypted-media; clipboard-write" title="큰 화면"></iframe>
+  <iframe class="phone" allow="autoplay; clipboard-write" title="폰"></iframe>
+  <script>
+    var path = location.hash.slice(1), code = path.split("/").pop();
+    document.querySelector(".tv").src = "/tv/" + code + "?as=me";
+    document.querySelector(".phone").src = "/r/" + code + "?as=guest";
+  </script>
+</html>
