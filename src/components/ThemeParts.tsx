@@ -73,11 +73,19 @@ export function useReveal(count: number, play: boolean): number {
   return open;
 }
 
-export const fmtScore = (n: number | null) => (n === null ? "-" : n.toFixed(1));
+export const fmtScore = (n: number | null, digits = 1) => (n === null ? "-" : n.toFixed(digits));
+
+/** 순위는 다른데 똑같은 점수로 보이는 줄이 있으면 소수 둘째 자리까지 보여 준다 */
+function digitsFor(values: (number | null)[]): number {
+  const exact = new Set(values.filter((v) => v !== null).map((v) => v.toFixed(4)));
+  const seen = new Set([...exact].map((v) => Number(v).toFixed(1)));
+  return seen.size < exact.size ? 2 : 1;
+}
 
 /** 라운드 결과: 곡마다 낸 사람과 평균 점수 */
 export function RoundRanking({ result, reveal = false }: { result: ThemeRoundResult; reveal?: boolean }) {
   const { songs } = result;
+  const digits = digitsFor(songs.map((s) => s.average));
   const open = useReveal(songs.length, reveal);
   // 큰 화면은 스크롤 없이 한눈에 보여야 해서, 곡이 많으면 두 줄로 나누고 곡 이름만 남긴다
   const two = songs.length > 8;
@@ -99,7 +107,7 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
                 </span>
                 <span className="rr-who">{s.submitter}</span>
                 <span className="rr-score">
-                  {fmtScore(s.average)}
+                  {fmtScore(s.average, digits)}
                   {s.average === null && <span className="sr-only">점수 없음</span>}
                 </span>
               </>
@@ -114,6 +122,7 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
 }
 
 export function Standings({ rows }: { rows: ThemeStanding[] }) {
+  const digits = digitsFor(rows.map((r) => r.points));
   return (
     <ol className="standings" style={{ "--rows": rows.length } as CSSProperties}>
       {rows.map((s) => (
@@ -121,7 +130,7 @@ export function Standings({ rows }: { rows: ThemeStanding[] }) {
           <span className="st-rank">{s.rank}</span>
           <span className="st-name">{s.nickname}</span>
           <span className="st-wins">{s.wins}승</span>
-          <span className="st-points">{s.points.toFixed(1)}점</span>
+          <span className="st-points">{s.points.toFixed(digits)}점</span>
         </li>
       ))}
     </ol>
