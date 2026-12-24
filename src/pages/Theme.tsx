@@ -31,11 +31,14 @@ export function ThemeRoom(props: Props) {
   if (status === "collecting") return <Gathering {...props} />;
   if (status === "finished") return <Final {...props} />;
   return (
-    <div className="theme-body" key={`${t.round}:${t.phase}`}>
-      {!state.me && <JoinCard act={act} busy={busy} note="지금 들어와도 점수를 매기고 다음 주제부터 곡을 낼 수 있어요." />}
-      {t.phase === "pick" ? <Pick {...props} /> : t.phase === "listen" ? <Listen {...props} /> : <RoundResult {...props} revealing={revealing} />}
-      {state.isHost && <HostSteps {...props} />}
-    </div>
+    <>
+      <div className="theme-body" key={`${t.round}:${t.phase}`}>
+        {!state.me && <JoinCard act={act} busy={busy} note="지금 들어와도 점수를 매기고 다음 주제부터 곡을 낼 수 있어요." />}
+        {t.phase === "pick" ? <Pick {...props} /> : t.phase === "listen" ? <Listen {...props} /> : <RoundResult {...props} revealing={revealing} />}
+      </div>
+      {/* 떠오르는 움직임 밖에 둔다. 안에 있으면 아래에 붙은 버튼이 잠깐 위로 튄다 */}
+      {state.isHost && <HostSteps {...props} key={`${t.round}:${t.phase}`} />}
+    </>
   );
 }
 
@@ -79,7 +82,11 @@ function Gathering({ state, act, busy, flash }: Props) {
             <section className="card">
               <h2>큰 화면</h2>
               <p className="muted small top-gap">TV나 노트북에서 이 주소를 열면 곡이 거기서 나와요. 로그인은 필요 없어요.</p>
-              <p className="screen-url">{screenLink(room.code).replace(/^https?:\/\//, "")}</p>
+              <p className="screen-url">
+                {location.host}
+                <wbr />
+                <span className="nowrap">/tv/{room.code}</span>
+              </p>
               <div className="row wrap">
                 <a className="button" href={`/tv/${room.code}`} target="_blank" rel="noreferrer">
                   이 기기에서 열기
@@ -411,7 +418,7 @@ function Final({ state, act, busy, flash, celebrate }: Props) {
 /** 지금 단계에서 앞으로 넘기는 버튼의 이름과, 넘겨도 좋은 때인지 */
 export function nextStep(state: RoomState): { label: string; ready: boolean; blocked?: string } {
   const t = state.theme!;
-  if (t.phase === "pick") return { label: "듣기 시작", ready: t.submitted >= state.participants.length, blocked: t.submitted < 2 ? "두 곡 이상 모이면 들을 수 있어요" : undefined };
+  if (t.phase === "pick") return { label: "듣기 시작", ready: t.submitted >= state.participants.length, blocked: t.submitted < 2 ? "두 곡 모이면 시작" : undefined };
   if (t.phase === "listen") {
     const s = t.songs[t.pos];
     return { label: t.pos + 1 < t.total ? "다음 곡" : "점수 공개", ready: !!s && s.rated >= s.raters };

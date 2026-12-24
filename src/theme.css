@@ -113,6 +113,7 @@ section.card > h3 + .round-ranking { margin-top: 0.75rem; }
 .page:has(.step-bar) .toast { bottom: 6.25rem; }
 
 /* ── 큰 화면 ── */
+html:has(.tv) { scrollbar-gutter: auto; }
 .tv { --u: min(1vw, 1.78vh); min-height: 100vh; background: var(--bg); position: relative; overflow: hidden; isolation: isolate; font-size: max(16px, calc(var(--u) * 1.5)); }
 .tv-scene { min-height: 100vh; display: grid; padding: calc(var(--u) * 4) calc(var(--u) * 6) calc(var(--u) * 5); animation: tv-in 0.6s ease-out; }
 @keyframes tv-in { from { opacity: 0; } }
