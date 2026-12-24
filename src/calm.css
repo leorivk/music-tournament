@@ -19,3 +19,5 @@ label.mode.on { box-shadow: inset 0 0 0 2px var(--text); }
 .new-card:hover .new-cover { border-color: var(--muted); }
 .new-card:hover .plus::before, .new-card:hover .plus::after { background: var(--text); }
 .line-figure { --hairline-hi: var(--text); }
+/* 화면이 바뀔 때 제목으로 옮겨 둔 포커스에는 테두리를 치지 않는다. 누를 수 있는 것이 아니다 */
+h1[tabindex="-1"]:focus-visible, h2[tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
