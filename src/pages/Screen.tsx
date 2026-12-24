@@ -8,7 +8,7 @@ import { CannotOpen, SlowNote } from "../components/States";
 import { reported, useRetry } from "../net";
 import { Qr } from "../components/Qr";
 import { toggleFullscreen } from "../components/Stage";
-import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
+import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, useOpened, winnersOf } from "../components/ThemeParts";
 import { ignoreShortcut } from "../keys";
 import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
 import { Link } from "../router";
@@ -379,7 +379,9 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
   const [awake, setAwake] = useState(true);
   const t = state.theme!;
   const playing = state.room.status === "playing";
-  const next = playing ? nextStep(state) : null;
+  // 순위가 다 나오기 전에는 넘기는 버튼이 초록이 아니다
+  const opened = useOpened(t, useJustRevealed(t));
+  const next = playing ? nextStep(state, opened) : null;
   const moved = useJustMoved(t.at);
   // 호스트가 누르기를 모두 기다리는 때
   const waiting = state.room.status === "collecting" || (playing && t.phase !== "listen");

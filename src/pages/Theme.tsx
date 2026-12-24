@@ -9,7 +9,7 @@ import { InviteButton } from "../components/Invite";
 import { Sheet } from "../components/Sheet";
 import { LineFigure } from "../components/LineFigure";
 import { SongCard } from "../components/SongCard";
-import { Pickers, Prompt, RatedDots, revealGap, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
+import { Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, useOpened, winnersOf } from "../components/ThemeParts";
 import { useRetry } from "../net";
 import { fillThumb } from "../thumb";
 import { useWide } from "../useWide";
@@ -79,20 +79,6 @@ function lateNote(t: ThemeView): string {
 }
 
 const screenOff = (t: ThemeView) => !!t.screen && !t.screen.on;
-
-/** 폰이 먼저 결과를 말해 버리지 않게, 큰 화면에서 순위가 다 열릴 때까지는 false */
-function useOpened(t: ThemeView, revealing: boolean): boolean {
-  const key = `${t.round}:${t.phase}`;
-  const [done, setDone] = useState("");
-  const count = t.phase === "result" ? (t.results[t.results.length - 1]?.songs.length ?? 0) : 0;
-  useEffect(() => {
-    if (!revealing) return setDone("");
-    const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setDone(key), quick ? 1500 : 2600 + count * revealGap(count));
-    return () => window.clearTimeout(timer);
-  }, [revealing, key, count]);
-  return !revealing || done === key;
-}
 
 // ---------------------------------------------------------------- 시작 전
 
