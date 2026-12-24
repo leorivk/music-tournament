@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Participant } from "../../shared/types";
 import type { ThemeRoundResult, ThemeStanding, ThemeView } from "../../shared/theme";
 import { fillThumb } from "../thumb";
@@ -78,8 +78,12 @@ export const fmtScore = (n: number | null) => (n === null ? "-" : n.toFixed(1));
 export function RoundRanking({ result, reveal = false }: { result: ThemeRoundResult; reveal?: boolean }) {
   const { songs } = result;
   const open = useReveal(songs.length, reveal);
+  // 큰 화면은 스크롤 없이 한눈에 보여야 해서, 곡이 많으면 두 줄로 나누고 곡 이름만 남긴다
+  const two = songs.length > 8;
+  const rows = two ? Math.ceil(songs.length / 2) : songs.length;
+  const fit = `${two ? " two" : ""}${rows > 6 ? " dense" : ""}`;
   return (
-    <ol className="round-ranking">
+    <ol className={`round-ranking${fit}`} style={{ "--rows": rows } as CSSProperties}>
       {songs.map((s, i) => {
         const shown = i >= songs.length - open;
         return (
@@ -110,7 +114,7 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
 
 export function Standings({ rows }: { rows: ThemeStanding[] }) {
   return (
-    <ol className="standings">
+    <ol className="standings" style={{ "--rows": rows.length } as CSSProperties}>
       {rows.map((s) => (
         <li key={s.nickname} className={`${s.rank === 1 && s.points > 0 ? "top" : ""}${s.me ? " me" : ""}`}>
           <span className="st-rank">{s.rank}</span>

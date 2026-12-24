@@ -37,7 +37,7 @@ export function ThemeRoom(props: Props) {
         {t.phase === "pick" ? <Pick {...props} /> : t.phase === "listen" ? <Listen {...props} /> : <RoundResult {...props} revealing={revealing} />}
       </div>
       {/* 떠오르는 움직임 밖에 둔다. 안에 있으면 아래에 붙은 버튼이 잠깐 위로 튄다 */}
-      {state.isHost && <HostSteps {...props} key={`${t.round}:${t.phase}`} />}
+      {state.isHost && <HostSteps {...props} key={`steps:${t.round}:${t.phase}`} />}
     </>
   );
 }
