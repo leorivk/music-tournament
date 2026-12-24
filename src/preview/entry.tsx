@@ -32,7 +32,7 @@ async function start() {
     for (const k of Object.keys(localStorage)) if (k.startsWith(`${world}|`) || k === `pv:bots:${world}` || k === `pv:db:${world}`) delete localStorage[k];
     // 예전 장면이 자리를 다 차지하지 않게 한다
     const dbs = Object.keys(localStorage).filter((k) => k.startsWith("pv:db:"));
-    if (dbs.length > 12) for (const k of dbs) delete localStorage[k];
+    if (dbs.length > 16) for (const k of dbs) delete localStorage[k];
     const s = await steady(() => withDb(world, () => seed(scene), true));
     setWho({ world, as: "me" });
     const user = (p: { token: string; realName: string; name: string } | null) => p && JSON.stringify({ token: p.token, realName: p.realName, nickname: p.name });
