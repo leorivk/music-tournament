@@ -14,7 +14,8 @@ import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
 import { Link } from "../router";
 import { fillThumb } from "../thumb";
 import { Confetti, tidyState } from "./Room";
-import { backLabel, nextStep, RANK_BY, useJustMoved } from "./Theme";
+import { useJustMoved } from "../components/justMoved";
+import { backLabel, nextStep, RANK_BY } from "./Theme";
 import "./screen.css";
 
 // 주제 선곡의 큰 화면. TV나 노트북에서 /tv/코드 를 열어 두면 여기서 곡이 나온다.
@@ -117,9 +118,9 @@ export default function Screen({ code }: { code: string }) {
     return (
       <main className="tv tv-center">
         <h1>{error ? "방을 찾지 못했어요" : "토너먼트 방이에요"}</h1>
-        <p className="muted">{error || `큰 화면은 ${THEME_NAME} 방에서만 써요. 토너먼트는 호스트의 방 화면을 그대로 띄워 주세요.`}</p>
+        <p className="muted">{error ? "지워진 방이거나 주소가 조금 달라요" : `큰 화면은 ${THEME_NAME} 방에서만 써요. 토너먼트는 호스트의 방 화면을 그대로 띄워 주세요.`}</p>
         <Link className="button" href={error ? "/" : `/r/${code}`}>
-          {error ? "처음으로" : "방으로 가기"}
+          {error ? "방 목록 보기" : "방으로 가기"}
         </Link>
       </main>
     );
@@ -380,6 +381,8 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
   const playing = state.room.status === "playing";
   const next = playing ? nextStep(state) : null;
   const moved = useJustMoved(t.at);
+  // 호스트가 누르기를 모두 기다리는 때
+  const waiting = state.room.status === "collecting" || (playing && t.phase !== "listen");
   useEffect(() => {
     let timer = window.setTimeout(() => setAwake(false), 4000);
     const wake = () => {
@@ -405,8 +408,8 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
     return () => window.removeEventListener("keydown", onKey);
   }, [state.isHost, playing, next?.blocked, moved, step]);
   return (
-    // 넘길 때가 됐거나 곡이 안 나오면, 마우스를 움직이지 않아도 다음 버튼이 보인다
-    <div className={`tv-controls${awake || (state.isHost && (next?.ready || t.screen?.song?.problem)) ? "" : " asleep"}`}>
+    // 노래를 듣는 동안에만 숨는다. 넘길 때가 됐거나 곡이 안 나오면 그때도 보인다
+    <div className={`tv-controls${awake || (state.isHost && (waiting || next?.ready || t.screen?.song?.problem)) ? "" : " asleep"}`}>
       <button className="ghost small" onClick={toggleFullscreen}>
         전체 화면
       </button>
@@ -418,7 +421,7 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
       {state.isHost && playing && next && (
         <>
           {t.at !== "0:pick:0" && (
-            <button className="small" disabled={busy} onClick={() => step("back")}>
+            <button className="ghost small" disabled={busy} onClick={() => step("back")}>
               {backLabel(t)}
             </button>
           )}
