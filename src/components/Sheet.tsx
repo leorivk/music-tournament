@@ -24,6 +24,8 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
       tabIndex={-1}
       onCancel={(e) => {
         e.preventDefault();
+        // 적던 칸이 있으면 칸을 벗어난 것으로 해서, 적은 것이 저장된 뒤에 닫힌다
+        (document.activeElement as HTMLElement | null)?.blur();
         onClose();
       }}
       onMouseDown={(e) => {

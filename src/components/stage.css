@@ -33,7 +33,7 @@
   .stage .contender-title { font-size: 1.125rem; -webkit-line-clamp: 1; }
   .stage .contender-artist { font-size: 0.875rem; margin: 0; }
   .stage .clip-progress { min-height: 1rem; }
-  .stage .contender-actions button { min-height: 48px; font-size: 1rem; }
+  .stage .contender-actions button, .stage .contender-actions .button { min-height: 48px; font-size: 1rem; }
   .stage .vs { width: auto; height: auto; background: none; box-shadow: none; color: var(--muted); font-size: 0.8125rem; margin: 0.6rem auto; }
   .play-mark { min-height: 48px; }
 }

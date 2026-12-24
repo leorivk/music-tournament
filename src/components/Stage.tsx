@@ -109,8 +109,11 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
       if (k === " ") {
         e.preventDefault();
         playSide(active, false);
-      } else if (k === "1") playSide("a", true);
-      else if (k === "2") playSide("b", true);
+      } else if (k === "1" || k === "2") {
+        // 버튼에 적힌 그대로: 처음에는 듣기, 나오는 중에는 멈추기
+        const side = k === "1" ? "a" : "b";
+        playSide(side, !asked[side] || ended[side]);
+      }
       else if (e.key === "ArrowLeft") {
         e.preventDefault();
         if (!moved) pick("a");
@@ -122,7 +125,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, playSide, pick, undo, moved]);
+  }, [active, playSide, pick, undo, moved, asked, ended]);
 
   function onInfo(side: Side, song: Song, info: PlayerInfo) {
     setPlaying((p) => (p[side] === info.playing ? p : { ...p, [side]: info.playing }));
@@ -216,21 +219,20 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                 <ClipProgress progress={progress[side]} playing={playing[side]} />
                 {playerError[side] && (
                   <p className="error small" role="alert">
-                    {playerError[side].error}{" "}
-                    {playerError[side].reloadable ? (
-                      <button className="link" onClick={() => (setPlayerError((e) => ({ ...e, [side]: null })), refs[side].current?.reload())}>
-                        다시 불러오기
-                      </button>
-                    ) : (
-                      <a className="text-link" href={originalLink(song)} target="_blank" rel="noreferrer">
-                        {song.platform === "youtube" ? "유튜브에서 듣기" : "스포티파이에서 듣기"}
-                      </a>
-                    )}
+                    {playerError[side].error}
                   </p>
                 )}
                 <div className="contender-actions">
-                  {/* 표지에 듣기가 떠 있는 동안에는 아래에 또 두지 않는다 */}
-                  {!onArt(side, song) && (
+                  {/* 여기서 못 트는 곡은 듣기 버튼 자리에 들을 수 있는 길을 둔다. 표지에 듣기가 떠 있는 동안에는 아래에 또 두지 않는다 */}
+                  {playerError[side]?.reloadable ? (
+                    <button className={listenNext === side ? "primary" : ""} onClick={() => (setPlayerError((e) => ({ ...e, [side]: null })), refs[side].current?.reload())}>
+                      다시 불러오기
+                    </button>
+                  ) : playerError[side] ? (
+                    <a className={`button${listenNext === side ? " primary" : ""}`} href={originalLink(song)} target="_blank" rel="noreferrer" onClick={() => setHeard((h) => ({ ...h, [side]: true }))}>
+                      {song.platform === "youtube" ? "유튜브에서 듣기" : "스포티파이에서 듣기"}
+                    </a>
+                  ) : !onArt(side, song) && (
                     <button className={listenNext === side ? "primary" : ""} onClick={() => playSide(side, ended[side])} aria-label={`${song.title} ${playing[side] ? "멈추기" : "듣기"}`}>
                       {playing[side] ? "멈추기" : ended[side] ? "다시 듣기" : heard[side] ? "이어 듣기" : "듣기"}
                       {wide && <kbd>{side === "a" ? 1 : 2}</kbd>}

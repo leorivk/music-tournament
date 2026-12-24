@@ -11,7 +11,7 @@
 .tv .pickers li { background: none; padding: 0; }
 .tv .pickers { gap: calc(var(--u) * 0.6) calc(var(--u) * 2.2); }
 .tv-controls { right: calc(var(--u) * 1.5); bottom: calc(var(--u) * 1.5); }
-.tv .lost { font-size: calc(var(--u) * 1.4); }
+body:has(.tv) .lost { font-size: max(14px, min(1.4vw, 2.5vh)); }
 .tv-result { padding-bottom: calc(var(--u) * 5); }
 .tv h1, .tv h2, .tv-do, .tv-lead, .tv-join-lead { text-wrap: balance; }
 .tv-rank-by { margin-top: calc(var(--u) * 1.2); }
