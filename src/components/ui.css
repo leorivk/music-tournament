@@ -61,3 +61,5 @@ dialog.sheet .sheet-head { background: var(--surface-2); }
 .field-help, label > .error { font-weight: 400; font-size: 0.8125rem; }
 .field-help { color: var(--muted); }
 input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--danger); }
+/* 창 바탕과 버튼 바탕이 같은 색이라 글자처럼 보이지 않게 */
+.sheet button:not(.ghost, .link, .primary, .danger, .outline), .sheet a.button:not(.ghost, .primary) { background: var(--raised); }
