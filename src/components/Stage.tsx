@@ -121,7 +121,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
       } else if (k === "1" || k === "2") {
         // 버튼에 적힌 그대로: 처음에는 듣기, 나오는 중에는 멈추기
         const side = k === "1" ? "a" : "b";
-        playSide(side, !asked[side] || ended[side]);
+        if (!playerError[side]) playSide(side, ended[side]);
       }
       else if (e.key === "ArrowLeft") {
         e.preventDefault();
@@ -134,7 +134,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, playSide, pick, undo, moved, asked, ended]);
+  }, [active, playSide, pick, undo, moved, playerError, ended]);
 
   function onInfo(side: Side, song: Song, info: PlayerInfo) {
     setPlaying((p) => (p[side] === info.playing ? p : { ...p, [side]: info.playing }));
@@ -241,7 +241,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                       다시 불러오기
                     </button>
                   ) : playerError[side] ? (
-                    <a className={`button${listenNext === side ? " primary" : ""}`} href={originalLink(song)} target="_blank" rel="noreferrer" onClick={() => setHeard((h) => ({ ...h, [side]: true }))}>
+                    <a className={`button${listenNext === side ? " primary" : ""}`} href={originalLink(song)} target="_blank" rel="noreferrer" onClick={() => (refs[other(side)].current?.pause(), setHeard((h) => ({ ...h, [side]: true })))}>
                       {song.platform === "youtube" ? "유튜브에서 듣기" : "스포티파이에서 듣기"}
                     </a>
                   ) : !onArt(side, song) && (

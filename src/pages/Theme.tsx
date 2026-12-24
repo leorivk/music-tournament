@@ -98,7 +98,7 @@ function Gathering({ state, act, busy, flash, code, apply }: Props) {
           {!me && <Join state={state} act={act} steps={isHost ? undefined : THEME_HOW} />}
           {isHost ? (
             <section className="block">
-              <h2>이 순서대로 준비해요</h2>
+              <h2 className="sr-only">이 순서대로 준비해요</h2>
               <ol className="todo">
                 <li className={tvOn ? "done" : ""}>
                   <h3>{tvOn ? "큰 화면이 켜졌어요" : "큰 화면 켜기"}</h3>
@@ -197,6 +197,11 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
   const [justSaved, setJustSaved] = useState(false);
   // 저장하지 못한 채로 화면에만 있는 주제가 있으면 그 까닭
   const [unsaved, setUnsaved] = useState("");
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => void (gone.current = true);
+  }, []);
   const known = useRef(saved);
   const sent = useRef("");
   const boxes = useRef<(HTMLTextAreaElement | null)[]>([]);
@@ -232,7 +237,10 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
         setUnsaved("");
         return true;
       } catch (err) {
-        setUnsaved(err instanceof ApiError && err.status ? err.message : "아직 저장하지 못했어요");
+        const why = err instanceof ApiError && err.status ? err.message : "아직 저장하지 못했어요";
+        setUnsaved(why);
+        // 창을 이미 닫았으면 여기 적힌 알림은 못 본다
+        if (gone.current) flash("방금 고친 주제를 저장하지 못했어요. 설정에서 다시 적어 주세요");
         return false;
       }
     }));
@@ -354,7 +362,7 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
         )}
         {note && <span className="muted small">{note}</span>}
       </div>
-      {unsaved ? (
+      {unsaved && !same(wanted(), saved) ? (
         <p className="error unsaved" role="alert">
           {unsaved}
           <button type="button" className="link" onClick={() => void save()}>
@@ -437,7 +445,8 @@ function Pick({ state, flash, code, apply, onDraft }: Props & { onDraft: (on: bo
         </section>
       )}
       <section className="block">
-        <h3>{left <= 0 ? "모두 냈어요" : `${left}명이 고르고 있어요`}</h3>
+        {/* 호스트에게는 아래 버튼 위에 같은 말이 있다 */}
+        <h3 className={state.isHost ? "sr-only" : ""}>{left <= 0 ? "모두 냈어요" : `${left}명이 고르고 있어요`}</h3>
         <Pickers people={state.participants} me={state.me?.nickname} />
       </section>
     </>
@@ -715,7 +724,7 @@ function stepOf(state: RoomState, opened: boolean, left: number | null): Next {
   const more = t.round + 1 < t.rounds;
   const label = more ? "다음 주제 열기" : "우승자 공개하기";
   if (!opened) return { label, ready: false, note: "큰 화면에서 점수를 공개하는 중이에요" };
-  return { label, ready: true, note: more ? "다 봤으면 다음 주제로 넘어가요" : "마지막 주제였어요" };
+  return { label, ready: true, note: more ? "" : "마지막 주제였어요" };
 }
 
 /** 큰 화면의 곡이 몇 초 남았는지. 소식 사이에도 1초마다 줄어든다 */

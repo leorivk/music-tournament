@@ -231,7 +231,7 @@ export default function Room({ code }: { code: string }) {
   const ended = room.status === "finished" && !!state.bracket?.champion;
 
   // 겹쳐 띄우기(popover)를 모르는 예전 브라우저에서는 열려 있는 창 안에 넣어야 가려지지 않는다
-  const inDialog = toast && !("showPopover" in HTMLElement.prototype) ? document.querySelector("dialog[open]") : null;
+  const inDialog = toast && settings && !("showPopover" in HTMLElement.prototype) ? document.querySelector("dialog[open]") : null;
   const note = toast && (
     // 열려 있는 창보다 위에 떠야 창 안에서 누른 일의 결과가 보인다
     <div className="toast" key={toast.text} popover="manual" ref={(el) => void el?.showPopover?.()}>
@@ -712,7 +712,7 @@ function MySongs({ state, act, code, flash, onAdded, onDraft }: { state: RoomSta
           ))}
         </div>
       )}
-      {left > 0 && <p className="hint">무슨 곡을 냈는지는 공개할 때 보여요</p>}
+      {left > 0 && <p className="hint">곡을 공개할 때 누가 냈는지는 안 나와요</p>}
     </section>
   );
 }

@@ -134,9 +134,11 @@ export default function Welcome({ code }: { code?: string }) {
           <label>
             닉네임
             <input ref={nickRef} value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="방에서 보일 이름" maxLength={20} autoComplete="nickname" aria-invalid={!!noNick} aria-describedby="nick-help" />
-            <span id="nick-help" className={noNick ? "error" : "field-help"}>
-              {noNick || "모두에게 이렇게 보여요"}
-            </span>
+            {noNick && (
+              <span id="nick-help" className="error">
+                {noNick}
+              </span>
+            )}
           </label>
           {error && (
             <p className="error" role="alert">
