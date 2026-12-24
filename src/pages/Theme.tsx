@@ -102,7 +102,7 @@ function Gathering({ state, act, busy, flash, code, apply }: Props) {
                 <li>
                   <h3>주제 정하기</h3>
                   <p className="muted small">주제마다 한 라운드씩 해요. 비워 둔 칸은 차례가 되면 자동으로 정해져요.</p>
-                  <PromptEditor t={t} code={code} apply={apply} flash={flash} flush={flush} note={minutes > 0 && enough ? `약 ${minutes}분 걸려요` : undefined} />
+                  <PromptEditor t={t} code={code} apply={apply} flash={flash} flush={flush} note={minutes > 0 && enough ? `약 ${duration(minutes)} 걸려요` : undefined} />
                 </li>
                 <li>
                   <h3>큰 화면 켜기</h3>
@@ -177,6 +177,8 @@ function Gathering({ state, act, busy, flash, code, apply }: Props) {
     </div>
   );
 }
+
+const duration = (m: number) => [m >= 60 && `${Math.floor(m / 60)}시간`, m % 60 && `${m % 60}분`].filter(Boolean).join(" ");
 
 /** 주제 칸이 아직 저장하지 못한 것을 마저 저장한다. 시작하거나 넘기기 전에 부른다 */
 type Flush = RefObject<(() => Promise<boolean>) | null>;
