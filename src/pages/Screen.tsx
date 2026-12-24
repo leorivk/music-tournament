@@ -96,12 +96,12 @@ export default function Screen({ code }: { code: string }) {
       <main className="tv tv-center">
         <img className="tv-logo" src="/logo.png" alt="" />
         <h1>{state.room.title}</h1>
-        <p className="muted">다 같이 볼 TV나 노트북인가요? 버튼을 누르면 여기서 노래와 점수가 나와요.</p>
+        <p className="muted">다 같이 볼 TV나 노트북에서 눌러 주세요. 노래는 이 화면에서 나와요.</p>
         <button className="primary big" autoFocus onClick={() => setOn(true)}>
           이 화면에서 틀기
         </button>
-        <Link className="text-link" href={`/r/${code}`}>
-          폰으로 참가하려면 여기로
+        <Link className="text-link small" href={`/r/${code}`}>
+          이 기기로 참가하기
         </Link>
       </main>
     );
