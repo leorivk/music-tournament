@@ -1,0 +1,319 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RoomState } from "../../shared/types";
+import { api, ApiError, fmtTime, inviteLink } from "../api";
+import { LineFigure } from "../components/LineFigure";
+import { toggleFullscreen } from "../components/Stage";
+import { bestSong, fmtScore, Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
+import { ignoreShortcut } from "../keys";
+import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
+import { Link } from "../router";
+import { fillThumb } from "../thumb";
+import { Confetti, tidyState } from "./Room";
+import { nextStep } from "./Theme";
+
+// 주제 음감회의 큰 화면. TV나 노트북에서 /tv/코드 를 열어 두면 여기서 곡이 나온다.
+// 로그인이 필요 없고, 진행은 호스트의 폰에서 한다(호스트가 연 기기라면 여기서도 넘길 수 있다).
+
+export default function Screen({ code }: { code: string }) {
+  const [state, setState] = useState<RoomState | null>(null);
+  const [error, setError] = useState("");
+  // 브라우저는 한 번 누르기 전에는 소리를 내 주지 않는다
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const version = useRef(0);
+
+  const load = useCallback(async () => {
+    const v = version.current;
+    try {
+      const next = await api<RoomState>(`/rooms/${code}/state`, { room: code });
+      if (v === version.current) setState(tidyState(next));
+      setError("");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) setError(err.message);
+    }
+  }, [code]);
+
+  useEffect(() => {
+    load();
+    const t = window.setInterval(() => !document.hidden && load(), 1500);
+    return () => window.clearInterval(t);
+  }, [load]);
+
+  const step = useCallback(
+    async (to: string) => {
+      const at = state?.theme?.at;
+      if (busy || !at) return;
+      version.current++;
+      setBusy(true);
+      try {
+        setState(tidyState(await api<RoomState>(`/rooms/${code}/step`, { body: { step: to, at }, room: code })));
+      } catch {
+        await load();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [busy, code, load, state?.theme?.at],
+  );
+
+  const t = state?.theme;
+  const revealing = useJustRevealed(t);
+  const wasPlaying = useRef(false);
+  const status = state?.room.status;
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (!status) return;
+    setCelebrate(status === "finished" && wasPlaying.current);
+    wasPlaying.current = status === "playing";
+  }, [status]);
+
+  if (error || (state && !t))
+    return (
+      <main className="tv tv-center">
+        <h1>{error ? "방을 찾지 못했어요" : "토너먼트 방이에요"}</h1>
+        <p className="muted">{error || "큰 화면은 주제 음감회 방에서만 써요. 토너먼트는 호스트의 방 화면을 그대로 띄워 주세요."}</p>
+        <Link className="button" href={error ? "/" : `/r/${code}`}>
+          {error ? "처음으로" : "방으로 가기"}
+        </Link>
+      </main>
+    );
+  if (!state || !t) return <main className="tv" aria-busy="true" />;
+
+  if (!on)
+    return (
+      <main className="tv tv-center">
+        <img className="tv-logo" src="/logo.png" alt="" />
+        <h1>{state.room.title}</h1>
+        <p className="muted">한 번 눌러 주면 이 화면에서 소리가 나와요.</p>
+        <button className="primary big" autoFocus onClick={() => setOn(true)}>
+          큰 화면 켜기
+        </button>
+      </main>
+    );
+
+  const scene = status === "collecting" ? "lobby" : status === "finished" ? "final" : `${t.round}:${t.phase}:${t.phase === "listen" ? t.pos : ""}`;
+  return (
+    <main className="tv">
+      <div className="tv-scene" key={scene}>
+        {status === "collecting" ? (
+          <Lobby state={state} />
+        ) : status === "finished" ? (
+          <Final state={state} celebrate={celebrate} />
+        ) : t.phase === "pick" ? (
+          <Pick state={state} />
+        ) : t.phase === "listen" ? (
+          <Listen state={state} />
+        ) : (
+          <Result state={state} revealing={revealing} />
+        )}
+      </div>
+      <Controls state={state} busy={busy} step={step} />
+    </main>
+  );
+}
+
+function Lobby({ state }: { state: RoomState }) {
+  return (
+    <div className="tv-lobby">
+      <div>
+        <p className="tv-eyebrow">주제 음감회</p>
+        <h1 className="tv-title">{state.room.title}</h1>
+        <p className="tv-lead">폰에서 이 주소로 들어와 주세요</p>
+        <p className="tv-url">{inviteLink(state.room.code).replace(/^https?:\/\//, "")}</p>
+        <ul className="tv-people">
+          {state.participants.map((p) => (
+            <li key={p.nickname}>{p.nickname}</li>
+          ))}
+        </ul>
+      </div>
+      <LineFigure name="riffle" className="tv-figure" fallback={null} />
+    </div>
+  );
+}
+
+function Pick({ state }: { state: RoomState }) {
+  const t = state.theme!;
+  return (
+    <div className="tv-pick">
+      <p className="tv-eyebrow">
+        라운드 {t.round + 1} / {t.rounds}
+      </p>
+      <Prompt text={t.prompt ?? ""} className="tv-prompt" />
+      <div className="tv-pick-foot">
+        <div>
+          <p className="tv-lead">
+            폰에서 한 곡씩 골라 주세요 · {t.submitted} / {state.participants.length}
+          </p>
+          <Pickers people={state.participants} />
+        </div>
+        <LineFigure name="turntable" className="tv-figure small" fallback={null} />
+      </div>
+    </div>
+  );
+}
+
+function Listen({ state }: { state: RoomState }) {
+  const t = state.theme!;
+  const song = t.songs[t.pos];
+  const clip = state.room.clipSeconds;
+  const player = useRef<PlayerHandle>(null);
+  const [info, setInfo] = useState<PlayerInfo>({ playing: false });
+  const [ended, setEnded] = useState(false);
+  const onInfo = (i: PlayerInfo) => {
+    setInfo((p) => ({ ...p, ...i }));
+    if (i.ended) setEnded(true);
+    else if (i.playing) setEnded(false);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e) || e.key !== " " || e.target instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      player.current?.toggle();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  if (!song) return null;
+  const whole = Math.max(0, (info.durationSeconds ?? song.durationSeconds ?? 0) - (song.platform === "youtube" ? song.startSeconds : 0));
+  const total = clip > 0 ? (whole > 0 ? Math.min(clip, whole) : clip) : whole;
+  const elapsed = total > 0 ? Math.min(info.elapsedSeconds ?? 0, total) : (info.elapsedSeconds ?? 0);
+  return (
+    <div className="tv-listen">
+      {song.thumbnail && <div className="tv-glow" style={{ backgroundImage: `url("${fillThumb(song.thumbnail)}")` }} aria-hidden />}
+      <p className="tv-eyebrow">
+        {t.prompt}
+      </p>
+      <div className="tv-now">
+        <div className={`player-frame ${song.platform}`}>
+          {song.platform === "spotify" && song.thumbnail && <img className="sp-art" src={fillThumb(song.thumbnail)} alt="" />}
+          <div className="player-slot">
+            <SongPlayer ref={player} song={song} clipSeconds={clip} bare autoPlay height={song.platform === "spotify" ? 80 : undefined} onInfo={onInfo} />
+          </div>
+          {ended && song.platform === "youtube" && (
+            <div className="ended-cover">
+              <p>잘 들었어요</p>
+              <button onClick={() => player.current?.playFromStart()}>다시 듣기</button>
+            </div>
+          )}
+        </div>
+        <div className="tv-song">
+          <p className="tv-count">
+            {t.total}곡 중 {t.pos + 1}번째
+          </p>
+          <h1 className="tv-song-title">{song.title}</h1>
+          {song.artist && <p className="tv-artist">{song.artist}</p>}
+          {info.error ? (
+            <p className="error">{info.error} 다음 곡으로 넘어가 주세요.</p>
+          ) : (
+            <div className="clip-progress on">
+              <div className="clip-track" role="progressbar" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(elapsed)} aria-label="들은 시간">
+                <div className="clip-fill" style={{ width: `${total > 0 ? (elapsed / total) * 100 : 0}%` }} />
+              </div>
+              <span className="clip-time">
+                {fmtTime(elapsed)}
+                {total > 0 && ` / ${fmtTime(total)}`}
+              </span>
+            </div>
+          )}
+          <div className="row tv-play">
+            <button onClick={() => player.current?.toggle()}>{info.playing ? "멈춤" : "재생"}</button>
+          </div>
+          <RatedDots rated={song.rated} raters={song.raters} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Result({ state, revealing }: { state: RoomState; revealing: boolean }) {
+  const t = state.theme!;
+  const result = t.results[t.results.length - 1];
+  // 처음 그릴 때의 값으로 고정한다. 여는 도중에 새로 불러와도 처음부터 다시 열리지 않게
+  const [play] = useState(revealing);
+  if (!result) return null;
+  return (
+    <div className="tv-result">
+      <p className="tv-eyebrow">
+        라운드 {t.round + 1} / {t.rounds} 결과
+      </p>
+      <h1 className="tv-result-prompt">{result.prompt}</h1>
+      <RoundRanking result={result} reveal={play} />
+    </div>
+  );
+}
+
+function Final({ state, celebrate }: { state: RoomState; celebrate: boolean }) {
+  const t = state.theme!;
+  const winners = winnersOf(t);
+  const best = bestSong(t);
+  return (
+    <div className="tv-final">
+      {celebrate && winners.length > 0 && <Confetti />}
+      <div>
+        <p className="tv-eyebrow">{winners.length > 1 ? "오늘의 공동 우승" : "오늘의 우승"}</p>
+        <h1 className="tv-winner">{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</h1>
+        <Standings rows={t.standings} />
+      </div>
+      {best && (
+        <div className="tv-best">
+          {best.thumbnail && <img src={fillThumb(best.thumbnail)} alt="" />}
+          <p className="tv-count">오늘 가장 높은 점수를 받은 곡</p>
+          <p className="tv-best-title">{best.title}</p>
+          <p className="tv-artist">
+            {best.artist && `${best.artist} · `}
+            {best.submitter} · {fmtScore(best.average)}점
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 아래쪽 조작 줄. 마우스를 움직일 때만 보인다. 넘기는 버튼은 호스트가 연 기기에만 있다 */
+function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step: (to: string) => void }) {
+  const [awake, setAwake] = useState(true);
+  const t = state.theme!;
+  const playing = state.room.status === "playing";
+  const next = playing ? nextStep(state) : null;
+  useEffect(() => {
+    let timer = window.setTimeout(() => setAwake(false), 4000);
+    const wake = () => {
+      setAwake(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setAwake(false), 4000);
+    };
+    const events = ["mousemove", "keydown", "touchstart", "focusin"];
+    events.forEach((e) => window.addEventListener(e, wake));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((e) => window.removeEventListener(e, wake));
+    };
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e)) return;
+      if (e.key.toLowerCase() === "f") toggleFullscreen();
+      else if (state.isHost && playing && e.key === "ArrowRight" && !next?.blocked) step("next");
+      else if (state.isHost && playing && e.key === "ArrowLeft") step("back");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [state.isHost, playing, next?.blocked, step]);
+  return (
+    <div className={`tv-controls${awake ? "" : " asleep"}`}>
+      <button className="ghost small" onClick={toggleFullscreen}>
+        전체 화면
+      </button>
+      {state.isHost && playing && next && (
+        <>
+          <button className="small" disabled={busy || t.at === "0:pick:0"} onClick={() => step("back")}>
+            이전
+          </button>
+          <button className="small" disabled={busy || !!next.blocked} onClick={() => step("next")}>
+            {next.label}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

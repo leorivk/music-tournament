@@ -1,12 +1,17 @@
 // 화면과 워커가 같이 쓰는 API 응답 타입
+import type { ThemeView } from "./theme";
 
 export type Platform = "youtube" | "spotify";
 /** 곡 모으기 → 곡 공개 → 토너먼트 → 결과 */
 export type RoomStatus = "collecting" | "revealed" | "playing" | "finished";
 
+/** 토너먼트: 두 곡씩 붙여 한 곡을 뽑는다. 주제 음감회: 주제마다 한 곡씩 듣고 점수를 매긴다. */
+export type RoomMode = "tournament" | "theme";
+
 export interface RoomInfo {
   code: string;
   title: string;
+  mode: RoomMode;
   perPerson: number;
   maxSize: number;
   clipSeconds: number;
@@ -114,6 +119,8 @@ export interface RoomState {
   /** 공개된 뒤에만 채워진다 */
   songs: Song[] | null;
   bracket: BracketData | null;
+  /** 주제 음감회 방에만 */
+  theme: ThemeView | null;
   /** 호스트가 '곡 다시 받기'를 할 수 있는지 */
   canReopen: boolean;
   /** 끝난 방의 플레이리스트. 호스트가 만들기를 누른 것만 있다 */
@@ -168,6 +175,8 @@ export interface Profile {
 export interface RoomSummary {
   code: string;
   title: string;
+  /** 예전에 저장해 둔 목록에는 없다. 없으면 토너먼트 */
+  mode?: RoomMode;
   status: RoomStatus;
   hostName: string | null;
   participantCount: number;
@@ -185,6 +194,7 @@ export interface RoomSummary {
 export interface AdminRoom {
   code: string;
   title: string;
+  mode?: RoomMode;
   status: RoomStatus;
   createdAt: number;
   hidden: boolean;

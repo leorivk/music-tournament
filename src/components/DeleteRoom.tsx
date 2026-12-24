@@ -41,7 +41,7 @@ export function DeleteRoom({ state }: { state: RoomState }) {
       {open ? (
         <form className="danger-zone" onSubmit={submit}>
           <h3>방 삭제</h3>
-          {room.status === "playing" && <p className="error">지금 토너먼트를 하는 중이에요. 지우면 같이 보던 사람들의 화면에서도 바로 사라져요.</p>}
+          {room.status === "playing" && <p className="error">지금 진행 중이에요. 지우면 같이 보던 사람들의 화면에서도 바로 사라져요.</p>}
           <p className="small">
             곡 {room.entryCount}개, 참가자 {room.participantCount}명, 대진표가 모두 지워지고 되살릴 수 없어요.
             {state.playlists.some((p) => p.url) && " 이미 만든 플레이리스트는 스포티파이와 유튜브에 그대로 남아요."}

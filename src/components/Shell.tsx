@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import type { RoomSummary } from "../../shared/types";
 import { fillThumb } from "../thumb";
-import { STATUS_LABEL, useRooms } from "../rooms";
+import { statusLabel, useRooms } from "../rooms";
 import { Link, usePath } from "../router";
 import { useWide } from "../useWide";
 import { NewRoomDialog, openNewRoom } from "./NewRoomDialog";
@@ -87,7 +87,7 @@ function Sidebar() {
                 <span className="side-room-text">
                   <span className="side-room-title">{r.title}</span>
                   <span className="side-room-sub">
-                    <span className={`status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
+                    <span className={`status-${r.status}`}>{statusLabel(r)}</span>
                     {" · "}
                     {r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님` : "방"} · 곡 {r.entryCount}개
                   </span>

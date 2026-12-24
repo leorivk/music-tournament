@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AdminConnection, AdminRoom, AdminRoomDetail, PlaylistProvider, RoomStatus } from "../../shared/types";
+import type { AdminConnection, AdminRoom, AdminRoomDetail, PlaylistProvider } from "../../shared/types";
 import { api, ApiError, copyText } from "../api";
+import { statusLabel } from "../rooms";
 import { Link } from "../router";
 
 // 관리자 화면: 방 정리, 호스트 링크 다시 발급, 곡·참가자 빼기.
 // 비밀번호는 이 탭에만 기억하고(탭을 닫으면 다시 물어봄), 모든 요청마다 서버가 확인한다.
 
-const STATUS: Record<RoomStatus, string> = {
-  collecting: "곡 모으는 중",
-  revealed: "곡 공개",
-  playing: "토너먼트 중",
-  finished: "끝남",
-};
 const KEY = "mt:admin";
 
 function fmtDate(ms: number): string {
@@ -207,7 +202,7 @@ function AdminRoomRow({
           </div>
           <div className="muted small">
             {room.code} · {host} · {fmtDate(room.createdAt)} · {room.participantCount}명 · 곡 {room.entryCount}개 ·{" "}
-            <span className={`status status-${room.status}`}>{STATUS[room.status]}</span>
+            <span className={`status status-${room.status}`}>{statusLabel(room)}</span>
           </div>
         </div>
         <div className="row wrap admin-actions">
@@ -312,7 +307,7 @@ function AdminRoomDetailView({ code, call, reload, flash }: { code: string; call
 
   return (
     <div className="admin-detail">
-      {!detail.canEdit && <p className="hint">토너먼트가 시작된 방이라 곡이나 참가자를 뺄 수 없어요.</p>}
+      {!detail.canEdit && <p className="hint">이미 시작한 방이라 곡이나 참가자를 뺄 수 없어요.</p>}
       <h4>참가자 {detail.participants.length}명</h4>
       <ul className="admin-items">
         {detail.participants.map((p) => (

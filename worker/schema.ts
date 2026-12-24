@@ -49,11 +49,23 @@ const ALTERS = [
   "ALTER TABLE participants ADD COLUMN is_host INTEGER NOT NULL DEFAULT 0",
   // 회원 중에서 고른 호스트. 방에 참가하지 않은 사람도 될 수 있다. (위 is_host로 지정된 사람도 그대로 호스트다)
   "CREATE TABLE IF NOT EXISTS room_hosts (room_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (room_id, user_id))",
+  // 주제 음감회 방: 주제 목록(JSON), 지금 라운드·단계·몇 번째 곡인지. 예전 방은 모두 토너먼트로 남는다.
+  "ALTER TABLE rooms ADD COLUMN mode TEXT NOT NULL DEFAULT 'tournament'",
+  "ALTER TABLE rooms ADD COLUMN theme_prompts TEXT",
+  "ALTER TABLE rooms ADD COLUMN theme_round INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE rooms ADD COLUMN theme_phase TEXT NOT NULL DEFAULT 'pick'",
+  "ALTER TABLE rooms ADD COLUMN theme_pos INTEGER NOT NULL DEFAULT 0",
+  // 몇 번째 라운드에 낸 곡인지, 트는 순서를 정하는 무작위 수
+  "ALTER TABLE entries ADD COLUMN round INTEGER",
+  "ALTER TABLE entries ADD COLUMN play_order INTEGER",
+  `CREATE TABLE IF NOT EXISTS theme_ratings (room_id TEXT NOT NULL, entry_id TEXT NOT NULL, participant_id TEXT NOT NULL,
+    score INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (entry_id, participant_id))`,
+  "CREATE INDEX IF NOT EXISTS idx_theme_ratings_room ON theme_ratings(room_id)",
 ];
 
 // 표를 고칠 때마다 올린다. DB에 적힌 번호가 같으면 위 문장들을 다시 돌리지 않는다
 // (워커가 새로 뜰 때마다 DB를 스무 번 가까이 오가던 것을 한 번으로 줄인다).
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 let ready: Promise<void> | null = null;
 

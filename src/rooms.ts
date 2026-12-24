@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
-import type { RoomStatus, RoomSummary } from "../shared/types";
+import type { RoomMode, RoomStatus, RoomSummary } from "../shared/types";
 import { api, tokens } from "./api";
 import { navigate } from "./router";
 
 // 방 목록은 방 목록 화면과 PC 사이드바가 같이 쓴다. 한 번만 불러와서 나눠 쓴다.
 
-export const STATUS_LABEL: Record<RoomStatus, string> = {
-  collecting: "곡 모으는 중",
-  revealed: "곡 공개",
-  playing: "토너먼트 중",
-  finished: "끝남",
+const STATUS_LABEL: Record<RoomMode, Record<RoomStatus, string>> = {
+  tournament: { collecting: "곡 모으는 중", revealed: "곡 공개", playing: "토너먼트 중", finished: "끝남" },
+  theme: { collecting: "모이는 중", revealed: "모이는 중", playing: "음감회 중", finished: "끝남" },
 };
+export const statusLabel = (r: { mode?: RoomMode; status: RoomStatus }) => STATUS_LABEL[r.mode ?? "tournament"][r.status];
 
 // 지난번에 받은 방 목록을 이 기기에 두고, 화면을 열면 그걸 먼저 그린 뒤 새로 받는다.
 const CACHE_KEY = "mt:rooms";
@@ -87,8 +86,8 @@ export function clearJustCreated() {
 }
 
 /** 새 방을 만들고 그 방으로 간다 */
-export async function createRoom(title: string) {
-  const res = await api<{ code: string; hostToken: string }>("/rooms", { body: { title } });
+export async function createRoom(title: string, mode: RoomMode) {
+  const res = await api<{ code: string; hostToken: string }>("/rooms", { body: { title, mode } });
   tokens.setHost(res.code, res.hostToken);
   justCreated = res.code;
   refreshRooms();

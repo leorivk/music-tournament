@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useProfile } from "../api";
+import type { RoomMode } from "../../shared/types";
 import { createRoom } from "../rooms";
+import { ModePicker } from "./ModePicker";
 
 // 넓은 화면에서 '새 방'을 누르면 가운데에 뜨는 창.
 // 사이드바의 '+ 새 방', 홈의 새 방 카드, 방이 없을 때의 버튼, 결과 화면의 버튼이 모두 이 창을 연다.
@@ -21,6 +23,7 @@ export function NewRoomDialog() {
   const input = useRef<HTMLInputElement>(null);
   const defaultTitle = profile ? `${profile.nickname}의 음모론` : "";
   const [title, setTitle] = useState(defaultTitle);
+  const [mode, setMode] = useState<RoomMode>("tournament");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // 창 안에서 누르고 바깥에서 뗀 경우(글자를 드래그로 고르다 밖으로 나간 경우)는 닫지 않는다
@@ -32,6 +35,7 @@ export function NewRoomDialog() {
       const d = ref.current;
       if (!d || d.open) return;
       setTitle(defaultTitle);
+      setMode("tournament");
       setError("");
       setBusy(false);
       d.showModal();
@@ -53,7 +57,7 @@ export function NewRoomDialog() {
     setBusy(true);
     setError("");
     try {
-      await createRoom(title);
+      await createRoom(title, mode);
       close();
     } catch (err) {
       setError((err as Error).message);
@@ -82,6 +86,7 @@ export function NewRoomDialog() {
           <span>방 이름</span>
           <input ref={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={defaultTitle || "방 이름"} maxLength={60} aria-invalid={!!error} />
         </label>
+        <ModePicker value={mode} onChange={setMode} />
         {error && <p className="error" role="alert">{error}</p>}
         <div className="modal-actions">
           <button type="button" className="ghost" onClick={close}>

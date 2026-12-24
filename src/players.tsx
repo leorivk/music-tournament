@@ -72,6 +72,8 @@ interface Props {
   height?: number;
   /** 진행 화면처럼 앱 버튼으로만 조작할 때: 유튜브 자체 조작 막대와 끝 화면 추천을 줄인다 */
   bare?: boolean;
+  /** 준비되면 바로 튼다. 그 화면에서 한 번이라도 누른 뒤여야 브라우저가 소리를 허락한다 */
+  autoPlay?: boolean;
 }
 
 const YT_ERRORS: Record<number, string> = {
@@ -82,7 +84,7 @@ const YT_ERRORS: Record<number, string> = {
   150: "영상 주인이 다른 사이트 재생을 막았어요.",
 };
 
-export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ song, clipSeconds, onInfo, height, bare }, ref) {
+export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ song, clipSeconds, onInfo, height, bare, autoPlay }, ref) {
   const hostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const playingRef = useRef(false);
@@ -119,6 +121,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
             ...(bare ? { controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 } : {}),
           },
           events: {
+            onReady: () => autoPlay && playerRef.current?.playVideo?.(),
             onStateChange: (e: any) => {
               const playing = e.data === YT.PlayerState.PLAYING;
               playingRef.current = playing;
@@ -145,6 +148,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
             return;
           }
           playerRef.current = controller;
+          if (autoPlay) controller.addListener("ready", () => controller.play?.());
           controller.addListener("playback_update", (e: any) => {
             const { isPaused, isBuffering, position, duration } = e.data ?? {};
             const playing = !isPaused && !isBuffering;

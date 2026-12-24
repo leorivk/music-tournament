@@ -10,21 +10,31 @@ import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
 import { Stage, toggleFullscreen } from "../components/Stage";
 import { TrackTable } from "../components/TrackTable";
-import { cachedRoom, clearJustCreated, isDeleted, justCreated, refreshRooms, STATUS_LABEL, takePreloaded, useRooms } from "../rooms";
+import { cachedRoom, clearJustCreated, isDeleted, justCreated, refreshRooms, statusLabel, takePreloaded, useRooms } from "../rooms";
 import { tidySong } from "../songText";
 import { useWide } from "../useWide";
 import { checkYouTubePlayable, SongPlayer } from "../players";
 import { Link } from "../router";
+import { ThemeRoom } from "./Theme";
 
 // 방 화면 하나로 끝까지 간다: 곡 모으기 → 곡 공개 → 토너먼트 → 결과.
 // 모두 같은 주소를 보고, 호스트에게만 진행 버튼이 보인다.
 
-const STEPS: { status: RoomStatus; label: string }[] = [
+type StepItem = { status: RoomStatus; label: string };
+const TOURNAMENT_STEPS: StepItem[] = [
   { status: "collecting", label: "곡 모으기" },
   { status: "revealed", label: "곡 공개" },
   { status: "playing", label: "토너먼트" },
   { status: "finished", label: "결과" },
 ];
+const THEME_STEPS: StepItem[] = [
+  { status: "collecting", label: "모이기" },
+  { status: "playing", label: "음감회" },
+  { status: "finished", label: "결과" },
+];
+const stepsOf = (state: RoomState) => (state.theme ? THEME_STEPS : TOURNAMENT_STEPS);
+/** "한 사람당 2곡". 주제 음감회는 라운드 수 */
+const quota = (state: RoomState) => (state.theme ? `라운드 ${state.theme.rounds}개` : `한 사람당 ${state.room.perPerson}곡`);
 
 /** 서버 상태를 바꾸는 요청. 성공하면 바뀐 방 상태를, 실패하면 null을 돌려준다. */
 export type Act = (path: string, body?: unknown, method?: string) => Promise<RoomState | null>;
@@ -33,10 +43,15 @@ export type Act = (path: string, body?: unknown, method?: string) => Promise<Roo
 // 같은 탭에서 다른 사람으로 바꾸면 예전 사람의 화면(본명 포함)이 보이지 않게 내 정보마다 따로 둔다.
 const stateKey = (code: string) => `mt:state:${code}:${(getProfile()?.token ?? "").slice(0, 12)}`;
 /** 곡 제목과 가수를 화면에 보여 줄 모양으로 다듬는다. 곡이 보이는 모든 화면이 이 값을 쓴다. */
-const tidyState = (s: RoomState): RoomState => ({
+export const tidyState = (s: RoomState): RoomState => ({
   ...s,
   songs: s.songs?.map(tidySong) ?? null,
   me: s.me && { ...s.me, entries: s.me.entries.map(tidySong) },
+  theme: s.theme && {
+    ...s.theme,
+    songs: s.theme.songs.map(tidySong),
+    results: s.theme.results.map((r) => ({ ...r, songs: r.songs.map(tidySong) })),
+  },
 });
 function readStateCache(code: string): RoomState | null {
   try {
@@ -174,7 +189,7 @@ export default function Room({ code }: { code: string }) {
   }, [decided, lastWinner]);
 
   // 호스트가 PC에서 진행할 땐 왼쪽 방 목록을 접고 무대처럼 크게 보여 준다
-  const stageMode = wideScreen && status === "playing" && !!state?.isHost && !loadError;
+  const stageMode = wideScreen && status === "playing" && !!state?.isHost && !state.theme && !loadError;
   useEffect(() => {
     document.body.classList.toggle("stage-mode", stageMode);
     return () => document.body.classList.remove("stage-mode");
@@ -209,11 +224,35 @@ export default function Room({ code }: { code: string }) {
   if (!state) return <RoomSkeleton code={code} wide={wideScreen} />;
 
   const { room, isHost, me } = state;
-  const stepIndex = STEPS.findIndex((s) => s.status === room.status);
+  const steps = stepsOf(state);
+  const stepIndex = steps.findIndex((s) => s.status === room.status);
   // 호스트가 진행 중일 땐 TV에 띄우기 좋게 곡에만 집중하는 화면으로
-  const focus = room.status === "playing" && isHost;
-  const wide = focus || room.status === "finished";
+  const focus = room.status === "playing" && isHost && !state.theme;
+  const wide = focus || (room.status === "finished" && !state.theme);
   const ended = room.status === "finished" && !!state.bracket?.champion;
+
+  const toastSlot = (
+    <div className="toast-slot" role="status" aria-live="polite">
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+  // 음감회 중에는 머리를 접고 지금 할 일(곡 고르기, 점수 매기기)만 남긴다
+  if (state.theme && room.status === "playing") {
+    return (
+      <main className="page narrow theme-page">
+        <header className="theme-head">
+          <Link href="/" className="back">
+            방 목록
+          </Link>
+          <h1 id="room-title" tabIndex={-1}>
+            {room.title}
+          </h1>
+        </header>
+        <ThemeRoom state={state} act={act} busy={busy} flash={flash} code={code} apply={apply} />
+        {toastSlot}
+      </main>
+    );
+  }
 
   return (
     <main className={`page${wide ? " wide" : " narrow"}${focus ? " focus" : ""}`}>
@@ -253,10 +292,10 @@ export default function Room({ code }: { code: string }) {
           <p className="room-meta muted small">
             {state.isOwner ? "내 방" : cachedRoom(code)?.hostName ? `${cachedRoom(code)!.hostName} 님의 방` : null}
             {(state.isOwner || cachedRoom(code)?.hostName) && " · "}
-            {room.participantCount}명 · 곡 {room.entryCount}개 · 한 사람당 {room.perPerson}곡
+            {room.participantCount}명 · 곡 {room.entryCount}개 · {quota(state)}
           </p>
-          <ol className="steps" aria-label={`${STEPS.length}단계 중 ${stepIndex + 1}단계`}>
-            {STEPS.map((s, i) => (
+          <ol className={`steps${state.theme ? " three" : ""}`} aria-label={`${steps.length}단계 중 ${stepIndex + 1}단계`}>
+            {steps.map((s, i) => (
               <li key={s.status} className={i < stepIndex ? "done" : i === stepIndex ? "now" : ""} aria-current={i === stepIndex ? "step" : undefined}>
                 {s.label}
               </li>
@@ -271,9 +310,11 @@ export default function Room({ code }: { code: string }) {
           <Settings state={state} act={act} busy={busy} flash={flash} />
         </section>
       )}
-      {isHost && !ended && (!focus || menuOpen) && <HostBar state={state} act={act} busy={busy} flash={flash} />}
+      {state.theme && <ThemeRoom state={state} act={act} busy={busy} flash={flash} code={code} apply={apply} celebrate={celebrate} />}
 
-      {room.status === "collecting" && (
+      {isHost && !state.theme && !ended && (!focus || menuOpen) && <HostBar state={state} act={act} busy={busy} flash={flash} />}
+
+      {room.status === "collecting" && !state.theme && (
         <div className="collect-cols">
           {me ? <MySongs state={state} act={act} code={code} flash={flash} onAdded={apply} /> : <JoinCard act={act} busy={busy} />}
           <People state={state} flash={flash} />
@@ -284,11 +325,9 @@ export default function Room({ code }: { code: string }) {
 
       {room.status === "playing" && state.bracket && (isHost ? <Stage state={state} act={act} busy={busy} flash={flash} /> : <Watch state={state} />)}
 
-      {room.status === "finished" && <Result state={state} act={act} busy={busy} flash={flash} />}
+      {room.status === "finished" && !state.theme && <Result state={state} act={act} busy={busy} flash={flash} />}
 
-      <div className="toast-slot" role="status" aria-live="polite">
-        {toast && <div className="toast">{toast}</div>}
-      </div>
+      {toastSlot}
     </main>
   );
 }
@@ -308,7 +347,8 @@ function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number })
   // 곡 모으는 중에는 누구에게나 로고만 보여 준다(공개 전에 낸 곡이 드러나지 않게).
   // 끝난 방은 우승곡을 표지로 쓴다.
   const champion = room.status === "finished" && state.bracket?.champion ? state.songs?.find((x) => x.id === state.bracket!.champion) : null;
-  const source = room.status === "collecting" ? [] : champion ? [champion] : (state.songs ?? []);
+  const steps = stepsOf(state);
+  const source = state.theme ? state.theme.results.flatMap((r) => r.songs.filter((s) => s.winner)) : room.status === "collecting" ? [] : champion ? [champion] : (state.songs ?? []);
   const covers = source.map((s) => s.thumbnail).filter((t): t is string => !!t).slice(0, 4).map(fillThumb);
   return (
     <header className="band">
@@ -325,17 +365,17 @@ function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number })
         <img className="band-cover logo-cover" src="/logo.png" alt="" />
       )}
       <div className="band-text">
-        <div className="band-eyebrow">{STATUS_LABEL[room.status]}</div>
+        <div className="band-eyebrow">{state.theme && room.status !== "playing" ? `주제 음감회 · ${statusLabel(room)}` : statusLabel(room)}</div>
         <h1 id="room-title" tabIndex={-1} className={`band-title${room.title.length > 12 ? " long" : ""}`} title={room.title}>
           {room.title}
         </h1>
         <p className="band-meta">
           {summary?.isHost ? <strong>내 방</strong> : summary?.hostName ? <strong>{summary.hostName} 님의 방</strong> : null}
           {(summary?.isHost || summary?.hostName) && " · "}
-          {room.participantCount}명 · 곡 {room.entryCount}개 · 한 사람당 {room.perPerson}곡
+          {room.participantCount}명 · 곡 {room.entryCount}개 · {quota(state)}
         </p>
-        <ol className="steps band-steps" aria-label={`${STEPS.length}단계 중 ${stepIndex + 1}단계`}>
-          {STEPS.map((st, i) => (
+        <ol className={`steps band-steps${state.theme ? " three" : ""}`} aria-label={`${steps.length}단계 중 ${stepIndex + 1}단계`}>
+          {steps.map((st, i) => (
             <li key={st.status} className={i < stepIndex ? "done" : i === stepIndex ? "now" : ""} aria-current={i === stepIndex ? "step" : undefined}>
               {st.label}
             </li>
@@ -409,20 +449,22 @@ function HostBar({ state, act, busy, flash }: { state: RoomState; act: Act; busy
   );
 }
 
-function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
+export function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; busy: boolean; flash: (m: string) => void }) {
   const { room } = state;
   const collecting = room.status === "collecting";
-  const locked = room.status === "playing" || room.status === "finished";
+  const theme = !!state.theme;
+  const locked = theme || room.status === "playing" || room.status === "finished";
   const patch = (body: Record<string, unknown>) => act("", body, "PATCH");
   return (
     <div className="settings">
-      <label className="switch">
+      {/* 주제 음감회는 라운드 결과에서 늘 낸 사람을 공개한다 */}
+      {!theme && <label className="switch">
         <input type="checkbox" checked={room.showSubmitters} disabled={busy} onChange={(e) => patch({ showSubmitters: e.target.checked })} />
         <span>누가 낸 곡인지 같이 보여 주기</span>
-      </label>
+      </label>}
       {/* 끝난 방에서는 바꿔도 달라지는 게 없는 값이라 숨긴다 */}
       {room.status !== "finished" && <div className="settings-grid">
-        {collecting && (
+        {collecting && !theme && (
         <label>
           한 사람당
           <select value={room.perPerson} disabled={busy} onChange={(e) => patch({ perPerson: Number(e.target.value) })}>
@@ -437,7 +479,7 @@ function Settings({ state, act, busy, flash }: { state: RoomState; act: Act; bus
         <label>
           곡당 듣는 시간
           <select value={room.clipSeconds} disabled={busy} onChange={(e) => patch({ clipSeconds: Number(e.target.value) })}>
-            {[15, 30, 45, 60].map((n) => (
+            {(theme ? [30, 45, 60, 90, 120] : [15, 30, 45, 60]).map((n) => (
               <option key={n} value={n}>
                 {n}초
               </option>
@@ -592,11 +634,11 @@ function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: bool
 
 // ---------------------------------------------------------------- 입장, 내 곡
 
-function JoinCard({ act, busy }: { act: Act; busy: boolean }) {
+export function JoinCard({ act, busy, note = "참가하면 곡을 낼 수 있어요." }: { act: Act; busy: boolean; note?: string }) {
   return (
     <section className="card stack center">
       <h2>이 방에 참가할까요?</h2>
-      <p className="muted small">참가하면 곡을 낼 수 있어요.</p>
+      <p className="muted small">{note}</p>
       <button className="primary big" disabled={busy} onClick={() => act("/join")}>
         참가하기
       </button>
@@ -642,7 +684,7 @@ function MySongs({ state, act, code, flash, onAdded }: { state: RoomState; act: 
   );
 }
 
-function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: RoomState) => void; flash: (m: string) => void }) {
+export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: RoomState) => void; flash: (m: string) => void }) {
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState<LinkPreview | null>(null);
   const [error, setError] = useState("");
@@ -975,7 +1017,7 @@ function rankSongs(state: RoomState) {
 }
 
 /** 우승 순간에 잠깐 떨어지는 색종이(움직임 줄이기 설정이면 안 보임) */
-function Confetti() {
+export function Confetti() {
   const pieces = useMemo(
     () =>
       Array.from({ length: 36 }, (_, i) => ({
@@ -1134,7 +1176,7 @@ function Result({ state, act, busy }: { state: RoomState; act: Act; busy: boolea
 
 const PL_LABEL: Record<PlaylistProvider, string> = { spotify: "스포티파이", youtube: "유튜브 뮤직" };
 
-function Playlists({ state, act, busy }: { state: RoomState; act: Act; busy: boolean }) {
+export function Playlists({ state, act, busy }: { state: RoomState; act: Act; busy: boolean }) {
   const { isHost, playlistOptions: options } = state;
   const lists = state.playlists ?? [];
   const byProvider = (p: PlaylistProvider) => lists.find((l) => l.provider === p);
@@ -1260,7 +1302,7 @@ function RoomSkeleton({ code, wide }: { code: string; wide: boolean }) {
         <header className="band">
           <div className="band-cover skel" />
           <div className="band-text">
-            {known ? <div className="band-eyebrow">{STATUS_LABEL[known.status]}</div> : <div className="skel skel-line" style={{ width: 90 }} />}
+            {known ? <div className="band-eyebrow">{statusLabel(known)}</div> : <div className="skel skel-line" style={{ width: 90 }} />}
             {known ? (
               <h1 className={`band-title${known.title.length > 12 ? " long" : ""}`}>{known.title}</h1>
             ) : (

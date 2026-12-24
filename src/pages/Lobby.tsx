@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import type { RoomSummary } from "../../shared/types";
+import type { RoomMode, RoomSummary } from "../../shared/types";
 import { LineFigure } from "../components/LineFigure";
+import { ModePicker } from "../components/ModePicker";
 import { ProfileBar } from "../components/ProfileBar";
-import { clearHomeNotice, createRoom, homeNotice, STATUS_LABEL, useRooms } from "../rooms";
+import { clearHomeNotice, createRoom, homeNotice, statusLabel, useRooms } from "../rooms";
 import { Link } from "../router";
 import { useProfile } from "../api";
 import { fillThumb } from "../thumb";
@@ -47,6 +48,7 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
   // PC 새 방 창과 같은 기본 이름을 미리 채운다
   const defaultTitle = profile ? `${profile.nickname}의 음모론` : "";
   const [title, setTitle] = useState(defaultTitle);
+  const [mode, setMode] = useState<RoomMode>("tournament");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const open = rooms?.filter((r) => r.status !== "finished") ?? [];
@@ -57,7 +59,7 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
     setBusy(true);
     setError("");
     try {
-      await createRoom(title);
+      await createRoom(title, mode);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -96,6 +98,7 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
             만들기
           </button>
         </div>
+        <ModePicker value={mode} onChange={setMode} />
         {error && <p className="error">{error}</p>}
       </form>
 
@@ -149,7 +152,7 @@ function RoomRows({ rooms }: { rooms: RoomSummary[] }) {
               {r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님의 방` : "만든 사람 정보 없음"} · {r.participantCount}명 · 곡 {r.entryCount}개
             </div>
           </div>
-          <span className={`status status-${r.status}`}>{STATUS_LABEL[r.status]}</span>
+          <span className={`status status-${r.status}`}>{statusLabel(r)}</span>
         </Link>
       ))}
     </div>
@@ -219,7 +222,7 @@ function RoomCard({ room: r }: { room: RoomSummary }) {
         {r.title}
       </div>
       <div className="room-card-sub">
-        <span className={`status-${r.status}`}>{STATUS_LABEL[r.status]}</span> · 곡 {r.entryCount}개
+        <span className={`status-${r.status}`}>{statusLabel(r)}</span> · 곡 {r.entryCount}개
       </div>
       <div className="room-card-sub">{r.isHost ? "내 방" : r.cohost ? `호스트 · ${r.hostName ?? ""} 님의 방` : r.joined ? `참가 중 · ${r.hostName ?? ""} 님의 방` : r.hostName ? `${r.hostName} 님의 방` : "\u00a0"}</div>
     </Link>

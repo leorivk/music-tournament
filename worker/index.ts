@@ -1,4 +1,4 @@
-import type { AdminRoom, AdminRoomDetail, BracketData, LinkPreview, MatchView, Member, PlaylistView, Profile, RoomHost, RoomInfo, RoomState, RoomStatus, RoomSummary, Song } from "../shared/types";
+import type { AdminRoom, AdminRoomDetail, BracketData, LinkPreview, MatchView, Member, PlaylistView, Profile, RoomHost, RoomInfo, RoomMode, RoomState, RoomStatus, RoomSummary, Song } from "../shared/types";
 import { generateBracket, roundLabels } from "./bracket";
 import { fmtLength, isSimilarTitle, parseLink } from "./links";
 import { LinkError, resolveSpotifyShortLink, spotifyMeta, youtubeMeta } from "./meta";
@@ -21,6 +21,8 @@ import {
   winnerDescription,
 } from "./playlists";
 import { ensureSchema } from "./schema";
+import { rankTheme, rateSong, savePrompts, startTheme, stepTheme, ThemeError, themeView, type RatingRow } from "./theme";
+import { cleanPrompts, drawPrompts, type ThemePhase } from "../shared/theme";
 import { sameTitle } from "../shared/title";
 
 export interface Env extends PlaylistEnv {
@@ -108,6 +110,11 @@ interface RoomRow {
   show_submitters: number;
   host_user_id: string | null;
   created_at: number;
+  mode: RoomMode;
+  theme_prompts: string | null;
+  theme_round: number;
+  theme_phase: ThemePhase;
+  theme_pos: number;
 }
 interface ParticipantRow {
   id: string;
@@ -134,6 +141,9 @@ interface EntryRow {
   thumbnail: string | null;
   start_seconds: number;
   duration_seconds: number | null;
+  /** 주제 음감회: 몇 번째 라운드에 낸 곡인지, 트는 순서 */
+  round: number | null;
+  play_order: number | null;
 }
 interface MatchRow {
   id: number;
@@ -225,8 +235,27 @@ async function requireParticipant(env: Env, request: Request, room: RoomRow): Pr
   return p;
 }
 
+const isTheme = (room: RoomRow) => room.mode === "theme";
+
+/** 지금 곡을 낼 수 있는지. 주제 음감회는 라운드마다 곡을 고르는 동안에만 낸다 */
 function requireCollecting(room: RoomRow): void {
-  if (room.status !== "collecting") throw new HttpError(409, "곡 제출이 마감됐어요.");
+  const open = isTheme(room) ? room.status === "playing" && room.theme_phase === "pick" : room.status === "collecting";
+  if (!open) throw new HttpError(409, isTheme(room) && room.status === "collecting" ? "호스트가 시작하면 곡을 낼 수 있어요." : "곡 제출이 마감됐어요.");
+}
+
+/** 같은 조건을 SQL 안에서 한 번 더 본다. ?가 하나 있고 방 id를 묶는다 */
+const openSql = (room: RoomRow) =>
+  isTheme(room)
+    ? `EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'playing' AND theme_phase = 'pick' AND theme_round = ${Number(room.theme_round)})`
+    : "EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'collecting')";
+
+/** 한 사람이 낼 수 있는 곡 수. 주제 음감회는 라운드마다 한 곡 */
+const limitOf = (room: RoomRow) => (isTheme(room) ? 1 : room.per_person);
+const limitMessage = (room: RoomRow) => (isTheme(room) ? "이번 주제에는 이미 한 곡을 냈어요." : `한 사람당 ${room.per_person}곡까지 낼 수 있어요.`);
+const roundSql = (room: RoomRow) => (isTheme(room) ? ` AND round = ${Number(room.theme_round)}` : "");
+
+function requireMode(room: RoomRow, mode: RoomMode): void {
+  if ((room.mode ?? "tournament") !== mode) throw new HttpError(409, mode === "theme" ? "주제 음감회 방에서만 할 수 있어요." : "토너먼트 방에서만 할 수 있어요.");
 }
 
 function cleanName(value: unknown): string {
@@ -278,16 +307,16 @@ async function me(env: Env, request: Request): Promise<Response> {
 // ---------------------------------------------------------------- 방 목록, 방 만들기
 
 const SIZES = [8, 16, 32];
-const CLIPS = [0, 15, 30, 45, 60];
+const CLIPS = [0, 15, 30, 45, 60, 90, 120];
 const LIST_DAYS = 14;
 
 async function listRooms(env: Env, request: Request): Promise<Response> {
   const since = now() - LIST_DAYS * 24 * 3600 * 1000;
   // 내 정보도 같은 질의 안에서 찾아 DB를 한 번만 오간다.
-  // 표지(첫 곡 썸네일, 끝난 방은 우승곡)는 곡이 공개된 뒤에만 보낸다. 모으는 중엔 누가 뭘 냈는지 비밀이라서.
+  // 표지(첫 곡 썸네일, 끝난 방은 우승곡, 주제 음감회는 끝난 라운드에서 점수가 가장 높은 곡)는 곡이 공개된 뒤에만 보낸다. 모으는 중엔 누가 뭘 냈는지 비밀이라서.
   const { results } = await env.DB.prepare(
     `WITH me AS (SELECT id FROM users WHERE token = ?1)
-     SELECT r.code, r.title, r.status, r.created_at,
+     SELECT r.code, r.title, r.mode, r.status, r.created_at,
        (SELECT nickname FROM users WHERE id = r.host_user_id) AS host_name,
        (SELECT COUNT(*) FROM participants WHERE room_id = r.id) AS people,
        (SELECT COUNT(*) FROM entries WHERE room_id = r.id) AS songs,
@@ -295,7 +324,11 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
        (r.host_user_id IS NOT NULL AND r.host_user_id = (SELECT id FROM me)) AS is_host,
        (EXISTS (SELECT 1 FROM room_hosts WHERE room_id = r.id AND user_id = (SELECT id FROM me))
          OR EXISTS (SELECT 1 FROM participants WHERE room_id = r.id AND is_host = 1 AND user_id = (SELECT id FROM me))) AS cohost,
-       CASE WHEN r.status = 'finished' THEN COALESCE(
+       CASE WHEN r.mode = 'theme' THEN
+         (SELECT e.thumbnail FROM entries e JOIN theme_ratings t ON t.entry_id = e.id
+          WHERE e.room_id = r.id AND e.thumbnail IS NOT NULL AND (e.round < r.theme_round OR (e.round = r.theme_round AND r.theme_phase = 'result'))
+          GROUP BY e.id ORDER BY AVG(t.score) DESC, e.created_at LIMIT 1)
+       WHEN r.status = 'finished' THEN COALESCE(
          (SELECT e.thumbnail FROM matches m JOIN entries e ON e.id = m.winner WHERE m.room_id = r.id ORDER BY m.round DESC, m.idx DESC LIMIT 1),
          (SELECT thumbnail FROM entries WHERE room_id = r.id AND thumbnail IS NOT NULL ORDER BY created_at LIMIT 1))
        WHEN r.status != 'collecting' THEN
@@ -304,10 +337,11 @@ async function listRooms(env: Env, request: Request): Promise<Response> {
      ORDER BY CASE WHEN r.status = 'finished' THEN 1 ELSE 0 END, r.created_at DESC LIMIT 50`,
   )
     .bind(request.headers.get("x-user-token") ?? "", since)
-    .all<{ code: string; title: string; status: RoomStatus; created_at: number; host_name: string | null; people: number; songs: number; joined: number; is_host: number; cohost: number; cover: string | null }>();
+    .all<{ code: string; title: string; mode: RoomMode; status: RoomStatus; created_at: number; host_name: string | null; people: number; songs: number; joined: number; is_host: number; cohost: number; cover: string | null }>();
   const rooms: RoomSummary[] = results.map((r) => ({
     code: r.code,
     title: r.title,
+    mode: r.mode,
     status: r.status,
     hostName: r.host_name,
     participantCount: r.people,
@@ -336,7 +370,8 @@ async function insertParticipant(env: Env, roomId: string, user: UserRow): Promi
 
 async function createRoom(env: Env, request: Request): Promise<Response> {
   const user = await requireUser(env, request);
-  const body = await readBody<{ title: string }>(request);
+  const body = await readBody<{ title: string; mode: RoomMode }>(request);
+  const theme = body.mode === "theme";
   const title = cutChars(String(body.title ?? "").trim(), 60).trim() || `${user.nickname}의 음모론`;
   const hostToken = randomToken();
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -344,9 +379,9 @@ async function createRoom(env: Env, request: Request): Promise<Response> {
     const id = crypto.randomUUID();
     try {
       await env.DB.prepare(
-        "INSERT INTO rooms (id, code, title, host_token, host_user_id, per_person, max_size, clip_seconds, status, show_submitters, created_at) VALUES (?, ?, ?, ?, ?, 2, 16, 30, 'collecting', 0, ?)",
+        "INSERT INTO rooms (id, code, title, host_token, host_user_id, per_person, max_size, clip_seconds, status, show_submitters, created_at, mode, theme_prompts) VALUES (?, ?, ?, ?, ?, 2, 16, ?, 'collecting', 0, ?, ?, ?)",
       )
-        .bind(id, code, title, hostToken, user.id, now())
+        .bind(id, code, title, hostToken, user.id, theme ? 90 : 30, now(), theme ? "theme" : "tournament", theme ? JSON.stringify(drawPrompts(3)) : null)
         .run();
     } catch (err) {
       if (String(err).includes("UNIQUE")) continue;
@@ -361,8 +396,14 @@ async function createRoom(env: Env, request: Request): Promise<Response> {
 
 async function updateRoom(env: Env, request: Request, room: RoomRow): Promise<Response> {
   await requireHost(env, request, room);
-  const body = await readBody<{ title: string; perPerson: number; clipSeconds: number; maxSize: number; showSubmitters: boolean }>(request);
+  const body = await readBody<{ title: string; perPerson: number; clipSeconds: number; maxSize: number; showSubmitters: boolean; prompts: string[] }>(request);
   const next = { ...room };
+  if (body.prompts !== undefined) {
+    requireMode(room, "theme");
+    const prompts = cleanPrompts(body.prompts);
+    await savePrompts(env.DB, room, prompts);
+    next.theme_prompts = JSON.stringify(prompts);
+  }
   if (body.title !== undefined) next.title = cutChars(String(body.title).trim(), 60).trim() || room.title;
   if (body.perPerson !== undefined) next.per_person = clampInt(body.perPerson, 1, 5, room.per_person);
   if (body.clipSeconds !== undefined && CLIPS.includes(Number(body.clipSeconds))) next.clip_seconds = Number(body.clipSeconds);
@@ -383,7 +424,9 @@ async function join(env: Env, request: Request, room: RoomRow): Promise<Response
   if (existing) {
     if (!existing.user_id) await env.DB.prepare("UPDATE participants SET user_id = ? WHERE id = ?").bind(user.id, existing.id).run();
   } else {
-    if (room.status !== "collecting") throw new HttpError(409, "곡을 다 모은 방이라 지금은 참가할 수 없어요. 구경은 할 수 있어요.");
+    // 주제 음감회는 도중에 와도 다음 곡부터 점수를 매기고 다음 라운드에 곡을 낼 수 있다
+    if (isTheme(room) && room.status === "finished") throw new HttpError(409, "이미 끝난 방이에요. 구경은 할 수 있어요.");
+    if (!isTheme(room) && room.status !== "collecting") throw new HttpError(409, "곡을 다 모은 방이라 지금은 참가할 수 없어요. 구경은 할 수 있어요.");
     await insertParticipant(env, room.id, user);
   }
   return json(await buildState(env, request, room));
@@ -447,15 +490,15 @@ async function buildPreview(env: Env, room: RoomRow, p: ParticipantRow, input: s
   };
 }
 
-async function countMine(env: Env, p: ParticipantRow): Promise<number> {
-  const row = await env.DB.prepare("SELECT COUNT(*) AS c FROM entries WHERE participant_id = ?").bind(p.id).first<{ c: number }>();
+async function countMine(env: Env, room: RoomRow, p: ParticipantRow): Promise<number> {
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS c FROM entries WHERE participant_id = ?${roundSql(room)}`).bind(p.id).first<{ c: number }>();
   return row?.c ?? 0;
 }
 
 async function preview(env: Env, request: Request, room: RoomRow): Promise<Response> {
   requireCollecting(room);
   const p = await requireParticipant(env, request, room);
-  if ((await countMine(env, p)) >= room.per_person) throw new HttpError(409, `한 사람당 ${room.per_person}곡까지 낼 수 있어요.`);
+  if ((await countMine(env, room, p)) >= limitOf(room)) throw new HttpError(409, limitMessage(room));
   const body = await readBody<{ url: string }>(request);
   return json(await buildPreview(env, room, p, String(body.url ?? "")));
 }
@@ -463,7 +506,7 @@ async function preview(env: Env, request: Request, room: RoomRow): Promise<Respo
 async function addEntry(env: Env, request: Request, room: RoomRow): Promise<Response> {
   requireCollecting(room);
   const p = await requireParticipant(env, request, room);
-  if ((await countMine(env, p)) >= room.per_person) throw new HttpError(409, `한 사람당 ${room.per_person}곡까지 낼 수 있어요.`);
+  if ((await countMine(env, room, p)) >= limitOf(room)) throw new HttpError(409, limitMessage(room));
   const body = await readBody<{ url: string; startSeconds: number; confirmed: boolean }>(request);
   const start = body.startSeconds !== undefined ? clampInt(body.startSeconds, 0, 24 * 3600, 0) : undefined;
   const pv = await buildPreview(env, room, p, String(body.url ?? ""), start);
@@ -472,17 +515,16 @@ async function addEntry(env: Env, request: Request, room: RoomRow): Promise<Resp
   try {
     // 곡 수 제한과 마감 여부를 넣는 문장 안에서 같이 확인한다 (동시에 여러 곡을 내도 넘지 않게)
     const res = await env.DB.prepare(
-      `INSERT INTO entries (id, room_id, participant_id, platform, external_id, title, artist, thumbnail, start_seconds, duration_seconds, created_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE (SELECT COUNT(*) FROM entries WHERE participant_id = ?) < ?
-         AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'collecting')`,
+      `INSERT INTO entries (id, room_id, participant_id, platform, external_id, title, artist, thumbnail, start_seconds, duration_seconds, created_at, round)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE (SELECT COUNT(*) FROM entries WHERE participant_id = ?${roundSql(room)}) < ?
+         AND ${openSql(room)}`,
     )
-      .bind(id, room.id, p.id, pv.platform, pv.externalId, pv.title, pv.artist, pv.thumbnail, pv.startSeconds, pv.durationSeconds, now(), p.id, room.per_person, room.id)
+      .bind(id, room.id, p.id, pv.platform, pv.externalId, pv.title, pv.artist, pv.thumbnail, pv.startSeconds, pv.durationSeconds, now(), isTheme(room) ? room.theme_round : null, p.id, limitOf(room), room.id)
       .run();
     if (!res.meta.changes) {
-      const fresh = await env.DB.prepare("SELECT status FROM rooms WHERE id = ?").bind(room.id).first<{ status: string }>();
-      if (fresh?.status !== "collecting") throw new HttpError(409, "곡 제출이 마감됐어요.");
-      throw new HttpError(409, `한 사람당 ${room.per_person}곡까지 낼 수 있어요.`);
+      if (!(await env.DB.prepare(`SELECT 1 AS x WHERE ${openSql(room)}`).bind(room.id).first())) throw new HttpError(409, "곡 제출이 마감됐어요.");
+      throw new HttpError(409, limitMessage(room));
     }
   } catch (err) {
     if (err instanceof HttpError) throw err;
@@ -496,7 +538,7 @@ async function getOwnEntry(env: Env, request: Request, room: RoomRow, entryId: s
   requireCollecting(room);
   const p = await requireParticipant(env, request, room);
   const e = await env.DB.prepare("SELECT * FROM entries WHERE id = ? AND room_id = ?").bind(entryId, room.id).first<EntryRow>();
-  if (!e || e.participant_id !== p.id) throw new HttpError(404, "내가 낸 곡만 고칠 수 있어요.");
+  if (!e || e.participant_id !== p.id || (isTheme(room) && e.round !== room.theme_round)) throw new HttpError(404, "내가 낸 곡만 고칠 수 있어요.");
   return e;
 }
 
@@ -511,7 +553,8 @@ async function updateEntry(env: Env, request: Request, room: RoomRow, entryId: s
 
 async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: string): Promise<Response> {
   // 호스트는 토너먼트 시작 전(곡 모으기·곡 공개)까지 누구 곡이든 뺄 수 있다
-  if (await isHostRequest(env, request, room)) {
+  // (주제 음감회는 아무도 남의 곡을 뺄 수 없다. 안 나오는 곡은 넘기면 된다)
+  if (!isTheme(room) && (await isHostRequest(env, request, room))) {
     if (room.status !== "collecting" && room.status !== "revealed") {
       throw new HttpError(409, "토너먼트가 시작돼서 곡을 뺄 수 없어요. 대진표가 깨져요.");
     }
@@ -529,9 +572,11 @@ async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: s
   }
   const e = await getOwnEntry(env, request, room, entryId);
   // 내 곡 빼기도 곡 모으는 중일 때만(그사이 마감됐으면 그대로 둔다)
-  const res = await env.DB.prepare("DELETE FROM entries WHERE id = ? AND EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'collecting')")
-    .bind(e.id, room.id)
-    .run();
+  const [res] = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM entries WHERE id = ? AND ${openSql(room)}`).bind(e.id, room.id),
+    // 듣다가 곡 고르기로 되돌아온 라운드에는 이미 받은 점수가 있을 수 있다
+    env.DB.prepare("DELETE FROM theme_ratings WHERE entry_id = ?1 AND NOT EXISTS (SELECT 1 FROM entries WHERE id = ?1)").bind(e.id),
+  ]);
   if (!res.meta.changes) throw new HttpError(409, "곡 제출이 마감됐어요.");
   return json(await buildState(env, request, room));
 }
@@ -562,6 +607,7 @@ async function loadStateRows(env: Env, request: Request, key: { id: string } | {
        ORDER BY creator DESC, t`,
     ).bind(k),
   );
+  stmts.push(env.DB.prepare(`SELECT entry_id, participant_id, score FROM theme_ratings WHERE room_id = ${R}`).bind(k));
   if ("code" in key) stmts.push(env.DB.prepare("SELECT * FROM rooms WHERE code = ?").bind(k));
   const res = await env.DB.batch(stmts);
   return {
@@ -572,7 +618,8 @@ async function loadStateRows(env: Env, request: Request, key: { id: string } | {
     playlistRows: res[4].results as unknown as JobRow[],
     providers: (res[5].results as unknown as { provider: string }[]).map((r) => r.provider),
     hostRows: res[6].results as unknown as { id: string; nickname: string; creator: number }[],
-    room: "code" in key ? ((res[7].results[0] as unknown as RoomRow | undefined) ?? null) : null,
+    ratings: res[7].results as unknown as RatingRow[],
+    room: "code" in key ? ((res[8].results[0] as unknown as RoomRow | undefined) ?? null) : null,
   };
 }
 
@@ -601,13 +648,17 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
     hosts.push({ id: isHost ? (p.user_id ? `u-${p.user_id}` : `p-${p.id}`) : null, nickname: p.nickname, creator: false, joined: true });
   }
 
+  // 주제 음감회에서는 이번 라운드에 낸 곡만 센다. 무슨 곡인지는 보내지 않는다
+  const theme = isTheme(room);
+  const mineNow = (e: EntryRow) => !theme || e.round === room.theme_round;
   const counts = new Map<string, number>();
-  for (const e of entries) counts.set(e.participant_id, (counts.get(e.participant_id) ?? 0) + 1);
+  for (const e of entries.filter(mineNow)) counts.set(e.participant_id, (counts.get(e.participant_id) ?? 0) + 1);
 
   const info: RoomInfo = {
     code: room.code,
     title: room.title,
-    perPerson: room.per_person,
+    mode: theme ? "theme" : "tournament",
+    perPerson: limitOf(room),
     maxSize: room.max_size,
     clipSeconds: room.clip_seconds,
     showSubmitters: room.show_submitters === 1,
@@ -616,7 +667,7 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
     entryCount: entries.length,
   };
 
-  const revealed = room.status !== "collecting";
+  const revealed = !theme && room.status !== "collecting";
   const withNames = revealed && room.show_submitters === 1;
   const songs = revealed ? entries.map((e) => toSong(e, withNames ? (names.get(e.participant_id) ?? "") : undefined)) : null;
 
@@ -674,7 +725,7 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
   let playlists: PlaylistView[] = [];
   let playlistOptions: RoomState["playlistOptions"] = null;
   if (room.status === "finished") {
-    const currentKey = rankFinished(entries, matchRows).map((e) => e.id).join(",");
+    const currentKey = (theme ? rankTheme(room, entries, rows.ratings) : rankFinished(entries, matchRows)).map((e) => e.id).join(",");
     playlists = rows.playlistRows
       .map((r) => toView(r, currentKey, isHost))
       .filter((v) => isHost || (v.status === "done" && !v.stale && (v.provider !== "spotify" || v.isPublic)));
@@ -687,7 +738,7 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
     isOwner,
     canDelete: canDeleteRoom(request, room, user),
     me: me
-      ? { nickname: me.nickname, entries: entries.filter((e) => e.participant_id === me.id).map((e) => toSong(e)) }
+      ? { nickname: me.nickname, entries: entries.filter((e) => e.participant_id === me.id && mineNow(e)).map((e) => toSong(e)) }
       : null,
     // 본명은 방을 만든 사람에게만 보낸다(들어올 때 그렇게 안내했다). 지정된 호스트에게는 보내지 않는다.
     participants: people.map((p) => {
@@ -703,7 +754,8 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
     hosts,
     songs,
     bracket,
-    canReopen: isHost && (room.status === "revealed" || (room.status === "playing" && !decided)),
+    theme: theme ? themeView(room, entries, people, rows.ratings, me?.id ?? null, isHost, (e) => toSong(e)) : null,
+    canReopen: !theme && isHost && (room.status === "revealed" || (room.status === "playing" && !decided)),
     playlists,
     playlistOptions,
   };
@@ -728,7 +780,7 @@ async function stateByCode(env: Env, request: Request, code: string, ctx: Execut
 
 async function makePlaylists(env: Env, request: Request, room: RoomRow, ctx: ExecutionContext): Promise<Response> {
   await requireHost(env, request, room);
-  if (room.status !== "finished") throw new HttpError(409, "토너먼트가 끝난 뒤에 만들 수 있어요.");
+  if (room.status !== "finished") throw new HttpError(409, "끝난 뒤에 만들 수 있어요.");
   const body = await readBody<{ providers: unknown[]; spotifyPublic: boolean }>(request);
   const providers = [...new Set((Array.isArray(body.providers) ? body.providers : []).filter(isProvider))];
   if (!providers.length) throw new HttpError(400, "스포티파이나 유튜브 뮤직 중 하나 이상 골라 주세요.");
@@ -738,11 +790,14 @@ async function makePlaylists(env: Env, request: Request, room: RoomRow, ctx: Exe
     if (avail[p] === "notConfigured") throw new HttpError(400, `${label} 연결 설정이 아직 없어요. 관리자에게 설정을 부탁해 주세요.`);
     if (avail[p] === "notConnected") throw new HttpError(400, `${label} 계정이 아직 연결되지 않았어요. 관리자 화면에서 먼저 연결해 주세요.`);
   }
-  const [entriesRes, matchesRes] = await env.DB.batch([
+  const [entriesRes, matchesRes, ratingsRes] = await env.DB.batch([
     env.DB.prepare("SELECT * FROM entries WHERE room_id = ? ORDER BY created_at").bind(room.id),
     env.DB.prepare("SELECT * FROM matches WHERE room_id = ? ORDER BY round, idx").bind(room.id),
+    env.DB.prepare("SELECT entry_id, participant_id, score FROM theme_ratings WHERE room_id = ?").bind(room.id),
   ]);
-  const ranked = rankFinished(entriesRes.results as unknown as EntryRow[], matchesRes.results as unknown as MatchRow[]);
+  const ranked = isTheme(room)
+    ? rankTheme(room, entriesRes.results as unknown as EntryRow[], ratingsRes.results as unknown as RatingRow[])
+    : rankFinished(entriesRes.results as unknown as EntryRow[], matchesRes.results as unknown as MatchRow[]);
   if (!ranked.length) throw new HttpError(409, "결과가 없어서 만들 수 없어요.");
   const key = ranked.map((e) => e.id).join(",");
   const items = JSON.stringify(makeItems(ranked));
@@ -868,7 +923,7 @@ async function setCohost(env: Env, request: Request, room: RoomRow, participantI
 /** 방과 그 방에 딸린 것을 모두 지운다. 관리자 화면과 방을 만든 사람이 같이 쓴다. */
 async function deleteRoomRows(env: Env, roomId: string): Promise<void> {
   await env.DB.batch([
-    ...["room_playlists", "matches", "entries", "participants", "room_hosts"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE room_id = ?`).bind(roomId)),
+    ...["room_playlists", "theme_ratings", "matches", "entries", "participants", "room_hosts"].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE room_id = ?`).bind(roomId)),
     env.DB.prepare("DELETE FROM rooms WHERE id = ?").bind(roomId),
   ]);
 }
@@ -886,6 +941,7 @@ async function deleteOwnRoom(env: Env, request: Request, room: RoomRow): Promise
 
 async function reveal(env: Env, request: Request, room: RoomRow): Promise<Response> {
   await requireHost(env, request, room);
+  requireMode(room, "tournament");
   if (room.status !== "collecting") throw new HttpError(409, "이미 공개했어요.");
   const c = await env.DB.prepare("SELECT COUNT(*) AS c FROM entries WHERE room_id = ?").bind(room.id).first<{ c: number }>();
   if ((c?.c ?? 0) < 2) throw new HttpError(400, "곡이 2곡 이상 모여야 공개할 수 있어요.");
@@ -895,6 +951,10 @@ async function reveal(env: Env, request: Request, room: RoomRow): Promise<Respon
 
 async function start(env: Env, request: Request, room: RoomRow): Promise<Response> {
   await requireHost(env, request, room);
+  if (isTheme(room)) {
+    await startTheme(env.DB, room);
+    return json(await buildState(env, request, await getRoom(env, room.code)));
+  }
   if (room.status !== "collecting" && room.status !== "revealed") throw new HttpError(409, "이미 토너먼트를 시작했어요.");
   const body = await readBody<{ size: number }>(request);
   const limit = SIZES.includes(Number(body.size)) ? Number(body.size) : room.max_size;
@@ -953,6 +1013,7 @@ async function start(env: Env, request: Request, room: RoomRow): Promise<Respons
 
 async function reopen(env: Env, request: Request, room: RoomRow): Promise<Response> {
   await requireHost(env, request, room);
+  requireMode(room, "tournament");
   if (room.status === "playing") {
     const decided = await env.DB.prepare("SELECT COUNT(*) AS c FROM matches WHERE room_id = ? AND is_bye = 0 AND winner IS NOT NULL")
       .bind(room.id)
@@ -972,6 +1033,7 @@ async function reopen(env: Env, request: Request, room: RoomRow): Promise<Respon
 
 async function decide(env: Env, request: Request, room: RoomRow, matchId: number): Promise<Response> {
   await requireHost(env, request, room);
+  requireMode(room, "tournament");
   if (room.status !== "playing") throw new HttpError(409, "진행 중이 아니에요.");
   const body = await readBody<{ side: "a" | "b" }>(request);
   if (body.side !== "a" && body.side !== "b") throw new HttpError(400, "왼쪽(a)이나 오른쪽(b)을 골라 주세요.");
@@ -1016,6 +1078,7 @@ async function decide(env: Env, request: Request, room: RoomRow, matchId: number
 
 async function undo(env: Env, request: Request, room: RoomRow): Promise<Response> {
   await requireHost(env, request, room);
+  requireMode(room, "tournament");
   if (room.status !== "playing" && room.status !== "finished") throw new HttpError(409, "되돌릴 대결이 없어요.");
   const m = await env.DB.prepare(
     "SELECT * FROM matches WHERE room_id = ? AND is_bye = 0 AND winner IS NOT NULL ORDER BY decided_seq DESC LIMIT 1",
@@ -1053,6 +1116,24 @@ async function undo(env: Env, request: Request, room: RoomRow): Promise<Response
   const [first] = await env.DB.batch(stmts);
   if (!first.meta.changes) throw new HttpError(409, "그사이 진행이 바뀌었어요. 화면을 다시 확인해 주세요.");
   return json(await buildState(env, request, { ...room, status: "playing" }));
+}
+
+// ---------------------------------------------------------------- 주제 음감회
+
+async function themeStep(env: Env, request: Request, room: RoomRow): Promise<Response> {
+  await requireHost(env, request, room);
+  requireMode(room, "theme");
+  const body = await readBody<{ step: string; at: string }>(request);
+  await stepTheme(env.DB, room, body.step, body.at);
+  return json(await buildState(env, request, await getRoom(env, room.code)));
+}
+
+async function themeRate(env: Env, request: Request, room: RoomRow): Promise<Response> {
+  requireMode(room, "theme");
+  const p = await requireParticipant(env, request, room);
+  const body = await readBody<{ entryId: string; score: number }>(request);
+  await rateSong(env.DB, room, p.id, body.entryId, body.score);
+  return json(await buildState(env, request, room));
 }
 
 // ---------------------------------------------------------------- 관리자
@@ -1095,16 +1176,17 @@ async function requireAdmin(env: Env, request: Request): Promise<void> {
 
 async function adminListRooms(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
-    `SELECT r.code, r.title, r.status, r.created_at, r.hidden,
+    `SELECT r.code, r.title, r.mode, r.status, r.created_at, r.hidden,
        u.nickname AS host_nickname, u.real_name AS host_real_name,
        (SELECT COUNT(*) FROM participants WHERE room_id = r.id) AS people,
        (SELECT COUNT(*) FROM entries WHERE room_id = r.id) AS songs
      FROM rooms r LEFT JOIN users u ON u.id = r.host_user_id
      ORDER BY r.created_at DESC LIMIT 500`,
-  ).all<{ code: string; title: string; status: RoomStatus; created_at: number; hidden: number; host_nickname: string | null; host_real_name: string | null; people: number; songs: number }>();
+  ).all<{ code: string; title: string; mode: RoomMode; status: RoomStatus; created_at: number; hidden: number; host_nickname: string | null; host_real_name: string | null; people: number; songs: number }>();
   const rooms: AdminRoom[] = results.map((r) => ({
     code: r.code,
     title: r.title,
+    mode: r.mode,
     status: r.status,
     createdAt: r.created_at,
     hidden: !!r.hidden,
@@ -1143,7 +1225,7 @@ async function adminRoomDetail(env: Env, room: RoomRow): Promise<Response> {
 
 function requireEditable(room: RoomRow): void {
   if (room.status !== "collecting" && room.status !== "revealed") {
-    throw new HttpError(409, "토너먼트가 시작된 방은 대진표가 깨져서 곡이나 참가자를 뺄 수 없어요.");
+    throw new HttpError(409, "이미 시작한 방에서는 곡이나 참가자를 뺄 수 없어요.");
   }
 }
 
@@ -1285,6 +1367,8 @@ async function handleApi(request: Request, env: Env, url: URL, ctx: ExecutionCon
   if (action === "reopen" && method === "POST") return reopen(env, request, room);
   if (action === "matches" && parts[3] && method === "POST") return decide(env, request, room, Number(parts[3]));
   if (action === "undo" && method === "POST") return undo(env, request, room);
+  if (action === "step" && method === "POST") return themeStep(env, request, room);
+  if (action === "rate" && method === "POST") return themeRate(env, request, room);
   throw new HttpError(404, "없는 주소예요.");
 }
 
@@ -1296,6 +1380,7 @@ export default {
       return await handleApi(request, env, url, ctx);
     } catch (err) {
       if (err instanceof HttpError) return json({ error: err.message, ...err.extra }, err.status);
+      if (err instanceof ThemeError) return json({ error: err.message }, err.status);
       if (err instanceof LinkError) return json({ error: err.message }, 400);
       if (err instanceof PlaylistError) return json({ error: err.message }, 400);
       console.error(err);
