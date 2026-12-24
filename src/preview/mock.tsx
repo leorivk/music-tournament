@@ -199,7 +199,7 @@ export function PreviewBar() {
       {self === top && <a style={link} href="/both.html">나란히</a>}
       <a
         style={link}
-        href={`/r/${CODE}`}
+        href={location.pathname}
         onClick={() => {
           localStorage.setItem(KEY, JSON.stringify(fresh()));
           sessionStorage.clear();
