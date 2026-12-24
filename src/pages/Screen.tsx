@@ -273,7 +273,6 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
           {song.platform === "youtube" && song.thumbnail && <img className={`tv-cover${started && !info.error ? " gone" : ""}`} src={fillThumb(song.thumbnail)} alt="" />}
           {ended && song.platform === "youtube" && (
             <div className="ended-cover">
-              <p>{song.rated < song.raters ? "폰에서 점수를 눌러 주세요" : "잘 들었어요"}</p>
               <button onClick={() => player.current?.playFromStart()}>다시 듣기</button>
             </div>
           )}
@@ -318,7 +317,7 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
             )}
           </div>
           <div className="tv-rate">
-            {song.rated < song.raters && !ended && !info.error && <p className="tv-do">폰에서 점수를 눌러 주세요</p>}
+            {song.rated < song.raters && !info.error && <p className="tv-do">폰에서 점수를 눌러 주세요</p>}
             <RatedDots rated={song.rated} raters={song.raters} />
           </div>
         </div>
