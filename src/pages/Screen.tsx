@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomState } from "../../shared/types";
-import { api, ApiError, fmtTime, inviteLink } from "../api";
+import { api, ApiError, fmtTime } from "../api";
 import { LineFigure } from "../components/LineFigure";
 import { toggleFullscreen } from "../components/Stage";
 import { bestSong, fmtScore, Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
@@ -46,7 +46,8 @@ export default function Screen({ code }: { code: string }) {
       version.current++;
       setBusy(true);
       try {
-        setState(tidyState(await api<RoomState>(`/rooms/${code}/step`, { body: { step: to, at }, room: code })));
+        const req = to === "start" ? api<RoomState>(`/rooms/${code}/start`, { body: {}, room: code }) : api<RoomState>(`/rooms/${code}/step`, { body: { step: to, at }, room: code });
+        setState(tidyState(await req));
       } catch {
         await load();
       } finally {
@@ -119,7 +120,11 @@ function Lobby({ state }: { state: RoomState }) {
         <p className="tv-eyebrow">주제 음감회</p>
         <h1 className="tv-title">{state.room.title}</h1>
         <p className="tv-lead">폰에서 이 주소로 들어와 주세요</p>
-        <p className="tv-url">{inviteLink(state.room.code).replace(/^https?:\/\//, "")}</p>
+        <p className="tv-url">
+          {location.host}
+          <wbr />
+          <span className="nowrap">/r/{state.room.code}</span>
+        </p>
         <ul className="tv-people">
           {state.participants.map((p) => (
             <li key={p.nickname}>{p.nickname}</li>
@@ -304,6 +309,11 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
       <button className="ghost small" onClick={toggleFullscreen}>
         전체 화면
       </button>
+      {state.isHost && state.room.status === "collecting" && (
+        <button className="small" disabled={busy || state.participants.length < 2} onClick={() => step("start")}>
+          음감회 시작
+        </button>
+      )}
       {state.isHost && playing && next && (
         <>
           <button className="small" disabled={busy || t.at === "0:pick:0"} onClick={() => step("back")}>
