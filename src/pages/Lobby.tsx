@@ -1,25 +1,95 @@
 import { useEffect, useState } from "react";
-import type { RoomMode, RoomSummary } from "../../shared/types";
+import type { RoomSummary } from "../../shared/types";
+import { Dock } from "../components/Dock";
 import { LineFigure } from "../components/LineFigure";
-import { focusModes, ModePicker } from "../components/ModePicker";
+import { openNewRoom } from "../components/NewRoomDialog";
 import { ProfileBar } from "../components/ProfileBar";
-import { clearHomeNotice, createRoom, homeNotice, statusLabel, useRooms } from "../rooms";
+import { CannotOpen, SlowNote } from "../components/States";
+import { clearHomeNotice, homeNotice, roomsFailed, statusLabel, useRooms } from "../rooms";
 import { Link } from "../router";
-import { useProfile } from "../api";
 import { fillThumb } from "../thumb";
 import { useWide } from "../useWide";
-import { openNewRoom } from "../components/NewRoomDialog";
+import "./home.css";
 
-// 방 목록: 새 방 만들기, 눌러서 들어가기.
-// PC에서는 새 방을 가운데 창(NewRoomDialog)에서 만들고, 여기엔 인사와 방 카드를 둔다.
+// 방 목록. 대부분은 이미 있는 방에 들어가러 오니 방이 먼저 보이고, 새 방은 버튼을 누르면 뜨는 창에서 만든다.
+// 폰은 줄로, PC는 카드로 놓는 것만 다르다.
 export default function Lobby() {
   const rooms = useRooms();
   const wide = useWide();
+  const mine = (r: RoomSummary) => Number(r.isHost || r.cohost || r.joined);
+  // 내가 들어간 방이 먼저, 그 안에서는 새 방이 먼저
+  const open = rooms?.filter((r) => r.status !== "finished").sort((a, b) => mine(b) - mine(a)) ?? [];
+  const done = rooms?.filter((r) => r.status === "finished") ?? [];
+  const empty = rooms?.length === 0;
   return (
-    <>
-      {wide ? <LobbyWide rooms={rooms} /> : <LobbyNarrow rooms={rooms} />}
+    <main className="page home">
+      <h1 className="sr-only">방 목록</h1>
+      {!wide && (
+        <header className="home-head">
+          <span className="brand">
+            <img className="brand-logo" src="/logo.png" alt="" width="32" height="32" />
+            음모론
+          </span>
+          <ProfileBar />
+        </header>
+      )}
+
+      {roomsFailed() ? (
+        <CannotOpen what="방 목록을 못 불러왔어요" />
+      ) : rooms === null ? (
+        <Loading wide={wide} />
+      ) : empty ? (
+        <EmptyHome wide={wide} />
+      ) : (
+        <>
+          <section className="home-section">
+            <h2 className="section-title">진행 중</h2>
+            {wide ? (
+              <div className="card-grid">
+                {open.map((r) => (
+                  <RoomCard key={r.code} room={r} />
+                ))}
+                <NewRoomCard />
+              </div>
+            ) : open.length ? (
+              <RoomRows rooms={open} />
+            ) : (
+              <p className="muted">지금은 없어요. 새 방을 만들어 친구를 불러 보세요.</p>
+            )}
+          </section>
+          {done.length > 0 && (
+            <section className="home-section">
+              <h2 className="section-title">끝난 방</h2>
+              {wide ? (
+                <div className="card-grid">
+                  {done.map((r) => (
+                    <RoomCard key={r.code} room={r} />
+                  ))}
+                </div>
+              ) : (
+                <RoomRows rooms={done} />
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {!wide && (
+        <>
+          <footer className="site-footer">
+            <a href="/privacy">개인정보처리방침</a>
+          </footer>
+          {!roomsFailed() && (
+            <Dock>
+              <button type="button" className="main primary" onClick={openNewRoom}>
+                새 방 만들기
+              </button>
+            </Dock>
+          )}
+        </>
+      )}
       <HomeNotice />
-    </>
+    </main>
   );
 }
 
@@ -43,228 +113,106 @@ function HomeNotice() {
   );
 }
 
-function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
-  const profile = useProfile();
-  // PC 새 방 창과 같은 기본 이름을 미리 채운다
-  const defaultTitle = profile ? `${profile.nickname}의 음모론` : "";
-  const [title, setTitle] = useState(defaultTitle);
-  const [mode, setMode] = useState<RoomMode | null>(null);
-  const [missing, setMissing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const open = rooms?.filter((r) => r.status !== "finished") ?? [];
-  const done = rooms?.filter((r) => r.status === "finished") ?? [];
+/** 방 이름 아래 한 줄: 지금 무엇을 하는 중인지와 누구의 방인지만 */
+function roomLine(r: RoomSummary): string {
+  const whose = r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님의 방` : "";
+  const part = r.cohost ? "나도 호스트" : !r.isHost && r.joined ? "참가 중" : "";
+  return [r.status === "finished" ? `곡 ${r.entryCount}개` : statusLabel(r), whose, part].filter(Boolean).join(" · ");
+}
 
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
-    if (!mode) {
-      setMissing(true);
-      focusModes(e.currentTarget as HTMLElement);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await createRoom(title, mode);
-    } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="page">
-      <header className="room-head">
-        <div className="row between">
-          <span className="brand">
-            <img className="brand-logo" src="/logo.png" alt="" width="32" height="32" />
-            음모론
-          </span>
-          <ProfileBar />
-        </div>
-      </header>
-
-      <form className="card stack" onSubmit={create}>
-        <h2>새 방 만들기</h2>
-        <ModePicker
-          value={mode}
-          missing={missing}
-          onChange={(m) => {
-            setMode(m);
-            setMissing(false);
-          }}
-        />
-        <label className="stack-label" htmlFor="new-room-name">
-          방 이름
-        </label>
-        <div className="row">
-          <input
-            id="new-room-name"
-            className="grow"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onFocus={(e) => title === defaultTitle && e.target.select()}
-            placeholder="예: 겨울에 듣는 노래"
-            maxLength={60}
-            aria-invalid={!!error}
-          />
-        </div>
-        {error && <p className="error">{error}</p>}
-        <button className={mode ? "primary" : ""} disabled={busy}>
-          만들기
-        </button>
-      </form>
-
-      {rooms === null ? (
-        <section className="card">
-          <h2>방 목록</h2>
-          <div className="room-list top-gap" aria-busy="true" aria-label="방 목록을 불러오는 중">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="skel skel-item" />
-            ))}
-          </div>
-        </section>
-      ) : rooms.length === 0 ? (
-        <section className="card">
-          <h2>방 목록</h2>
-          <p className="muted small top-gap">아직 방이 없어요. 위에서 하나 만들어 보세요.</p>
-        </section>
-      ) : (
-        <>
-          <section className="card">
-            <h2>진행 중</h2>
-            {open.length ? <RoomRows rooms={open} /> : <p className="muted small top-gap">지금 진행 중인 방이 없어요.</p>}
-          </section>
-          {done.length > 0 && (
-            <section className="card">
-              <h2>끝난 방</h2>
-              <RoomRows rooms={done} />
-            </section>
-          )}
-        </>
-      )}
-      <footer className="site-footer">
-        <a href="/privacy">개인정보처리방침</a>
-      </footer>
-    </main>
+function Cover({ room: r, className }: { room: RoomSummary; className: string }) {
+  return r.cover ? (
+    <img className={className} src={fillThumb(r.cover)} alt="" loading="lazy" />
+  ) : (
+    <span className={`${className} blank`}>
+      <img src="/logo.png" alt="" />
+    </span>
   );
 }
 
-/** 휴대폰 방 목록 줄. 링크라서 길게 눌러 새 탭으로도 열 수 있다. */
+/** 링크라서 길게 눌러 새 탭으로도 열 수 있다 */
 function RoomRows({ rooms }: { rooms: RoomSummary[] }) {
   return (
-    <div className="room-list">
+    <div className="room-rows">
       {rooms.map((r) => (
-        <Link key={r.code} href={`/r/${r.code}`} className={`room-item${r.status === "finished" ? " done" : ""}`}>
-          <div className="grow left-text min0">
-            <div className="room-title">
-              <span className="room-title-text">{r.title}</span>
-              {r.cohost ? <span className="pill">호스트</span> : !r.isHost && r.joined && <span className="pill">참가 중</span>}
-            </div>
-            <div className="muted small ellipsis">
-              {r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님의 방` : "만든 사람 정보 없음"} · {r.participantCount}명 · 곡 {r.entryCount}개
-            </div>
-          </div>
-          <span className={`status status-${r.status}`}>{statusLabel(r)}</span>
+        <Link key={r.code} href={`/r/${r.code}`} className="room-line">
+          <Cover room={r} className="room-line-cover" />
+          <span className="grow">
+            <span className="room-line-title">{r.title}</span>
+            <span className="room-line-sub">{roomLine(r)}</span>
+          </span>
         </Link>
       ))}
     </div>
   );
 }
 
-function LobbyWide({ rooms }: { rooms: RoomSummary[] | null }) {
-  const open = rooms?.filter((r) => r.status !== "finished") ?? [];
-  const done = rooms?.filter((r) => r.status === "finished") ?? [];
-  return (
-    <main className="page home">
-      <h1 className="sr-only">방 목록</h1>
-
-      {rooms === null ? (
-        <section className="home-section" aria-busy="true" aria-label="방 목록을 불러오는 중">
-          <div className="skel skel-line" style={{ width: 120, height: 22 }} />
-          <div className="card-grid">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="room-card">
-                <div className="skel room-card-cover" />
-                <div className="skel skel-line" style={{ width: "80%" }} />
-                <div className="skel skel-line short" />
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : rooms.length === 0 ? (
-        <EmptyHome />
-      ) : (
-        <>
-          <section className="home-section">
-            <h2 className="section-title">진행 중</h2>
-            <div className="card-grid">
-              {open.map((r) => (
-                <RoomCard key={r.code} room={r} />
-              ))}
-              <NewRoomCard first={open.length === 0} />
-            </div>
-          </section>
-          {done.length > 0 && (
-            <section className="home-section">
-              <h2 className="section-title">끝난 방</h2>
-              <div className="card-grid">
-                {done.map((r) => (
-                  <RoomCard key={r.code} room={r} />
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      )}
-    </main>
-  );
-}
-
 function RoomCard({ room: r }: { room: RoomSummary }) {
   return (
-    <Link href={`/r/${r.code}`} className={`room-card${r.status === "finished" ? " done" : ""}`}>
-      {r.cover ? (
-        <img className="room-card-cover" src={fillThumb(r.cover)} alt="" loading="lazy" />
-      ) : (
-        <div className="room-card-cover blank">
-          <img src="/logo.png" alt="" />
-        </div>
-      )}
+    <Link href={`/r/${r.code}`} className="room-card">
+      <Cover room={r} className="room-card-cover" />
       <div className="room-card-title" title={r.title}>
         {r.title}
       </div>
-      <div className="room-card-sub">
-        <span className={`status-${r.status}`}>{statusLabel(r)}</span> · 곡 {r.entryCount}개
-      </div>
-      <div className="room-card-sub">{r.isHost ? "내 방" : r.cohost ? `호스트 · ${r.hostName ?? ""} 님의 방` : r.joined ? `참가 중 · ${r.hostName ?? ""} 님의 방` : r.hostName ? `${r.hostName} 님의 방` : "\u00a0"}</div>
+      <div className="room-card-sub">{roomLine(r)}</div>
     </Link>
   );
 }
 
-/** 방 카드 줄 끝의 '새 방 만들기' 칸. 누르면 새 방 창이 뜬다. */
-function NewRoomCard({ first }: { first: boolean }) {
+/** 방 카드 줄 끝의 '새 방 만들기' 칸 */
+function NewRoomCard() {
   return (
     <button type="button" className="room-card new-card" onClick={openNewRoom}>
-      <div className="room-card-cover new-cover" aria-hidden>
+      <span className="room-card-cover new-cover" aria-hidden>
         <span className="plus" />
-      </div>
-      <div className="room-card-title">새 방 만들기</div>
-      <div className="room-card-sub">{first ? "지금 진행 중인 방이 없어요" : "다른 주제로 하나 더"}</div>
+      </span>
+      <span className="room-card-title">새 방 만들기</span>
     </button>
   );
 }
 
-/** 방이 하나도 없을 때: 큰 빈 표 대신 한 줄 설명과 새 방 버튼 */
-function EmptyHome() {
+function Loading({ wide }: { wide: boolean }) {
+  return (
+    <section className="home-section" aria-busy="true" aria-label="방 목록을 불러오는 중">
+      <div className="skel skel-line" style={{ width: 96, height: 22, marginBottom: 16 }} />
+      {wide ? (
+        <div className="card-grid">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="room-card">
+              <div className="skel room-card-cover" />
+              <div className="skel skel-line" style={{ width: "80%" }} />
+              <div className="skel skel-line short" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        [0, 1, 2].map((i) => (
+          <div key={i} className="room-line">
+            <div className="skel room-line-cover" />
+            <div className="grow">
+              <div className="skel skel-line" style={{ width: `${70 - i * 12}%` }} />
+              <div className="skel skel-line short" />
+            </div>
+          </div>
+        ))
+      )}
+      <SlowNote />
+    </section>
+  );
+}
+
+/** 방이 하나도 없을 때: 무엇을 하는 곳인지 한 문장과 새 방 버튼 */
+function EmptyHome({ wide }: { wide: boolean }) {
   return (
     <section className="home-empty">
       <LineFigure name="riffle" className="home-empty-figure" fallback={<img className="home-empty-mark" src="/logo.png" alt="" />} />
       <h2>아직 열린 방이 없어요</h2>
-      <p className="muted">주제를 정해 첫 방을 만들고, 주소를 친구들에게 보내 보세요.</p>
-      <button type="button" className="primary big home-empty-button" onClick={openNewRoom}>
-        새 방 만들기
-      </button>
+      <p className="muted">방을 만들고 친구를 부르면 같이 노래를 들을 수 있어요</p>
+      {wide && (
+        <button type="button" className="primary big home-empty-button" onClick={openNewRoom}>
+          새 방 만들기
+        </button>
+      )}
     </section>
   );
 }

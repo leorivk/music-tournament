@@ -2,6 +2,9 @@
 import { useEffect, useState } from "react";
 import type { Profile } from "../shared/types";
 
+/** 이만큼 기다려도 답이 없으면 그만 기다린다. 끝없이 도는 화면이 없게 한다 */
+const WAIT_MS = 15_000;
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -88,18 +91,27 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
     if (p) headers["x-participant-token"] = p;
   }
   let res: Response;
+  let data: Record<string, unknown>;
+  const stop = new AbortController();
+  const timer = window.setTimeout(() => stop.abort(), WAIT_MS);
   try {
     res = await fetch(`/api${path}`, {
       method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: stop.signal,
     });
+    data = (await res.json().catch((err) => {
+      if (stop.signal.aborted) throw err;
+      return {};
+    })) as Record<string, unknown>;
   } catch {
-    throw new ApiError(0, "인터넷 연결을 확인해 주세요.");
+    throw new ApiError(0, stop.signal.aborted ? "답이 늦어지고 있어요. 조금 뒤에 다시 눌러 주세요." : "인터넷이 끊겼어요. 연결을 확인하고 다시 눌러 주세요.");
+  } finally {
+    window.clearTimeout(timer);
   }
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.status === 401 && profile && String(data.error ?? "").includes("본명")) setProfile(null); // 서버에 없는 정보면 다시 받는다
-  if (!res.ok) throw new ApiError(res.status, String(data.error ?? "문제가 생겼어요."), data);
+  if (!res.ok) throw new ApiError(res.status, String(data.error ?? "문제가 생겼어요. 조금 뒤에 다시 눌러 주세요."), data);
   return data as T;
 }
 
@@ -119,6 +131,22 @@ export async function copyText(text: string): Promise<boolean> {
     window.prompt("복사해서 쓰세요", text);
     return false;
   }
+}
+
+/** 폰처럼 메신저로 바로 보내는 창이 있는 기기인지. PC의 공유 창은 낯설어서 쓰지 않는다 */
+export const SHARES = typeof navigator !== "undefined" && !!navigator.share && matchMedia("(pointer: coarse)").matches;
+
+/** 링크를 보낸다. 보내는 창이 없거나 안 열리면 복사한다 */
+export async function sendLink(title: string, url: string): Promise<"sent" | "copied" | "no"> {
+  if (SHARES) {
+    try {
+      await navigator.share({ title, url });
+      return "sent";
+    } catch (err) {
+      if ((err as Error).name === "AbortError") return "no";
+    }
+  }
+  return (await copyText(url)) ? "copied" : "no";
 }
 
 export function fmtTime(sec: number | null | undefined): string {

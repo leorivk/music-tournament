@@ -18,6 +18,7 @@ function fmtDate(ms: number): string {
 export default function Admin() {
   const [password, setPassword] = useState(() => sessionStorage.getItem(KEY) ?? "");
   const [ok, setOk] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [rooms, setRooms] = useState<AdminRoom[] | null>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -45,6 +46,7 @@ export default function Admin() {
   );
 
   const load = useCallback(async () => {
+    setError("");
     try {
       setRooms(await call<AdminRoom[]>("/rooms"));
     } catch (err) {
@@ -61,12 +63,15 @@ export default function Admin() {
   async function login(e?: React.FormEvent) {
     e?.preventDefault();
     setError("");
+    setChecking(true);
     try {
       await api("/admin/check", { admin: password, body: {} });
       sessionStorage.setItem(KEY, password);
       setOk(true);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setChecking(false);
     }
   }
 
@@ -89,8 +94,8 @@ export default function Admin() {
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus />
           </label>
           {error && <p className="error">{error}</p>}
-          <button className="primary" disabled={!password}>
-            들어가기
+          <button className="primary" disabled={!password || checking}>
+            {checking ? "확인하는 중…" : "관리자 화면 열기"}
           </button>
         </form>
       </main>
@@ -131,11 +136,18 @@ export default function Admin() {
           <h2>전체 방 {rooms?.length ?? ""}</h2>
           <input className="admin-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="방 이름, 코드, 만든 사람으로 찾기" />
         </div>
-        {error && <p className="error top-gap">{error}</p>}
+        {error && (
+          <p className="error top-gap">
+            방 목록을 불러오지 못했어요. {error}{" "}
+            <button className="link" onClick={load}>
+              다시 불러오기
+            </button>
+          </p>
+        )}
         {rooms === null ? (
-          <p className="muted small top-gap">불러오는 중…</p>
+          !error && <p className="muted small top-gap">불러오는 중…</p>
         ) : shown.length === 0 ? (
-          <p className="muted small top-gap">방이 없어요.</p>
+          <p className="muted small top-gap">{q ? "찾는 방이 없어요. 다른 말로 찾아 보세요." : "아직 만든 방이 없어요."}</p>
         ) : (
           <div className="admin-list">
             {shown.map((r) => (
@@ -285,9 +297,11 @@ function AdminRoomDetailView({ code, call, reload, flash }: { code: string; call
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setError("");
     call<AdminRoomDetail>(`/rooms/${code}`).then(setDetail, (err) => setError((err as Error).message));
   }, [code, call]);
+  useEffect(load, [load]);
 
   async function remove(path: string, done: string) {
     setBusy(true);
@@ -302,7 +316,15 @@ function AdminRoomDetailView({ code, call, reload, flash }: { code: string; call
     }
   }
 
-  if (error) return <p className="error admin-detail">{error}</p>;
+  if (error)
+    return (
+      <p className="error admin-detail">
+        곡과 참가자를 불러오지 못했어요. {error}{" "}
+        <button className="link" onClick={load}>
+          다시 불러오기
+        </button>
+      </p>
+    );
   if (!detail) return <p className="muted small admin-detail">불러오는 중…</p>;
 
   return (
@@ -353,6 +375,7 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
   const [confirm, setConfirm] = useState<PlaylistProvider | null>(null);
 
   const load = useCallback(async () => {
+    setError("");
     try {
       setList(await call<AdminConnection[]>("/connections"));
     } catch (err) {
@@ -403,9 +426,18 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
       <p className="muted small">
         여기서 연결한 계정에 결과 플레이리스트가 만들어져요. 방을 만든 사람이 결과 화면에서 '플레이리스트 만들기'를 눌러야 만들어요.
       </p>
-      {error && <p className="error top-gap">{error}</p>}
+      {error && (
+        <p className="error top-gap">
+          {error}{" "}
+          {list === null && (
+            <button className="link" onClick={load}>
+              다시 불러오기
+            </button>
+          )}
+        </p>
+      )}
       {list === null ? (
-        <p className="muted small top-gap">불러오는 중…</p>
+        !error && <p className="muted small top-gap">불러오는 중…</p>
       ) : (
         <div className="admin-list top-gap">
           {list.map((c) => (

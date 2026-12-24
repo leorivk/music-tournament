@@ -1,0 +1,63 @@
+/* ── 도는 버튼 ── */
+.go { position: relative; }
+.go-label { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.go[aria-busy="true"] { cursor: progress; }
+.go[aria-busy="true"] .go-label { animation: go-hide 0s 0.15s forwards; }
+.go[aria-busy="true"]::after {
+  content: ""; position: absolute; width: 1.15em; height: 1.15em; border-radius: 50%;
+  border: 2.5px solid currentColor; border-right-color: transparent; opacity: 0;
+  animation: go-hide 0s, go-show 0s 0.15s forwards, go-spin 0.7s linear infinite;
+}
+@keyframes go-hide { to { opacity: 0; } }
+@keyframes go-show { to { opacity: 1; } }
+@keyframes go-spin { to { transform: rotate(1turn); } }
+
+/* ── 한 겹 올라오는 창 ── */
+html:has(dialog.sheet[open]) { overflow: hidden; }
+dialog.sheet {
+  border: 0; padding: 0; margin: auto 0 0; width: 100%; max-width: none; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain;
+  border-radius: 16px 16px 0 0; background: var(--surface-2); color: var(--text);
+}
+dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.66); }
+.sheet-body { display: flex; flex-direction: column; gap: 1rem; padding: 0.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; position: sticky; top: 0; z-index: 2; margin: 0 -1rem; padding: 0.25rem 0.5rem 0.25rem 1rem; background: inherit; }
+dialog.sheet .sheet-head { background: var(--surface-2); }
+.sheet-head h2 { font-size: 1.25rem; }
+.sheet .card { background: none; padding: 0; margin: 0; }
+.sheet input:not([type="checkbox"], [type="radio"]), .sheet select, .sheet textarea { background-color: var(--card); }
+.sheet .settings { margin: 0; padding: 0; border: 0; }
+.sheet-main { width: 100%; min-height: 52px; font-size: 1rem; }
+@media (min-width: 1024px) {
+  dialog.sheet { margin: auto; width: min(440px, calc(100vw - 2rem)); max-height: 86vh; border-radius: 12px; }
+  dialog.sheet.wide { width: min(620px, calc(100vw - 2rem)); }
+  .sheet-body { padding: 1rem 1.5rem 1.5rem; }
+  .sheet-head { margin: 0 -1.5rem; padding: 0.25rem 0.75rem 0.25rem 1.5rem; }
+}
+
+/* ── 지금 할 일 ── */
+.dock { display: flex; flex-direction: column; gap: 0.6rem; }
+.dock-note { font-size: 0.875rem; color: var(--muted); text-align: center; text-wrap: balance; }
+.dock-note.strong { color: var(--text); font-weight: 700; }
+.dock-row { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.dock-row > * { white-space: normal; }
+@media (max-width: 1023px) {
+  .dock {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, transparent, var(--bg) 1.25rem); padding-top: 1.75rem; pointer-events: none;
+  }
+  .dock > * { pointer-events: auto; }
+  .dock-row > .main { flex: 1; min-height: 52px; font-size: 1rem; }
+  .page:has(.dock) { padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }
+  .page:has(.dock) .toast { bottom: calc(8rem + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1024px) {
+  .shell .page > .dock { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 1.5rem; }
+  .shell .page > .dock .dock-note { font-size: 1rem; text-align: left; }
+  .dock-row > .main { min-height: 48px; padding: 0 1.75rem; font-size: 1rem; }
+}
+
+/* ── 칸 아래 한 줄 ── */
+.field-help, label > .error { font-weight: 400; font-size: 0.8125rem; }
+.field-help { color: var(--muted); }
+input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--danger); }

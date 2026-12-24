@@ -1,0 +1,8 @@
+/* 처음 화면. 상자 없이 물음 하나만 둔다 */
+.welcome { max-width: 420px; padding-top: max(1rem, 6vh); }
+.welcome .hero { padding: 1rem 0 2rem; }
+.welcome .hero-logo { width: 112px; height: 112px; }
+.welcome .hero p { font-size: 1rem; text-wrap: balance; }
+.welcome .skel-title { margin: 0.4rem auto; }
+.welcome form { gap: 1rem; }
+.welcome button.big { width: 100%; min-height: 52px; margin-top: 0.5rem; }

@@ -1,7 +1,7 @@
 // 유튜브 IFrame Player API와 스포티파이 Embed iFrame API를 감싼 플레이어.
 // 두 플랫폼 모두 공식 임베드 플레이어로만 재생한다(음원을 직접 다루지 않음).
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Song } from "../shared/types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -13,37 +13,39 @@ declare global {
   }
 }
 
-let ytPromise: Promise<any> | null = null;
-function loadYouTube(): Promise<any> {
-  if (window.YT?.Player) return Promise.resolve(window.YT);
-  if (!ytPromise) {
-    ytPromise = new Promise((resolve) => {
-      const prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = () => {
-        prev?.();
-        resolve(window.YT);
-      };
+/** 플레이어 스크립트를 받는다. 못 받거나 너무 늦으면 실패로 끝내고, 다음에 부르면 처음부터 다시 받는다 */
+function once(src: string, arm: (ready: (api: any) => void) => void): () => Promise<any> {
+  let p: Promise<any> | null = null;
+  return () =>
+    (p ??= new Promise<any>((resolve, reject) => {
       const s = document.createElement("script");
-      s.src = "https://www.youtube.com/iframe_api";
+      const fail = () => {
+        p = null;
+        s.remove();
+        reject(new Error("플레이어를 불러오지 못했어요."));
+      };
+      const timer = window.setTimeout(fail, 12_000);
+      arm((api) => {
+        window.clearTimeout(timer);
+        resolve(api);
+      });
+      s.src = src;
+      s.async = true;
+      s.onerror = () => {
+        window.clearTimeout(timer);
+        fail();
+      };
       document.head.appendChild(s);
-    });
-  }
-  return ytPromise;
+    }));
 }
 
-let spotifyPromise: Promise<any> | null = null;
-function loadSpotify(): Promise<any> {
-  if (!spotifyPromise) {
-    spotifyPromise = new Promise((resolve) => {
-      window.onSpotifyIframeApiReady = (api) => resolve(api);
-      const s = document.createElement("script");
-      s.src = "https://open.spotify.com/embed/iframe-api/v1";
-      s.async = true;
-      document.head.appendChild(s);
-    });
-  }
-  return spotifyPromise;
-}
+const fetchYouTube = once("https://www.youtube.com/iframe_api", (ready) => {
+  window.onYouTubeIframeAPIReady = () => ready(window.YT);
+});
+const loadYouTube = (): Promise<any> => (window.YT?.Player ? Promise.resolve(window.YT) : fetchYouTube());
+const loadSpotify = once("https://open.spotify.com/embed/iframe-api/v1", (ready) => {
+  window.onSpotifyIframeApiReady = ready;
+});
 
 export interface PlayerHandle {
   /** 처음(하이라이트 시작점)부터 재생 */
@@ -51,6 +53,8 @@ export interface PlayerHandle {
   /** 멈췄으면 이어서, 재생 중이면 멈춤 */
   toggle(): void;
   pause(): void;
+  /** 플레이어를 못 받았을 때 처음부터 다시 받는다 */
+  reload(): void;
 }
 
 export interface PlayerInfo {
@@ -62,6 +66,8 @@ export interface PlayerInfo {
   /** 정한 시간만큼 다 들었거나 곡이 끝남 */
   ended?: boolean;
   error?: string;
+  /** 곡이 아니라 플레이어를 못 받은 것. 다시 불러오면 나올 수 있다 */
+  reloadable?: boolean;
 }
 
 interface Props {
@@ -89,6 +95,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
   const playerRef = useRef<any>(null);
   const playingRef = useRef(false);
   const startedRef = useRef(false);
+  const [tries, setTries] = useState(0);
   const infoRef = useRef(onInfo);
   infoRef.current = onInfo;
 
@@ -104,6 +111,9 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     let ytTimer: number | undefined;
     playingRef.current = false;
     startedRef.current = false;
+    const noPlayer = () => {
+      if (!cancelled) infoRef.current?.({ playing: false, reloadable: true, error: `${song.platform === "youtube" ? "유튜브" : "스포티파이"}를 불러오지 못했어요.` });
+    };
 
     if (song.platform === "youtube") {
       loadYouTube().then((YT) => {
@@ -129,10 +139,10 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
               const elapsed = Math.max(0, (playerRef.current?.getCurrentTime?.() ?? start) - start);
               infoRef.current?.({ playing, elapsedSeconds: elapsed, ended: e.data === YT.PlayerState.ENDED });
             },
-            onError: (e: any) => infoRef.current?.({ playing: false, error: YT_ERRORS[e.data] ?? `재생 오류(${e.data})` }),
+            onError: (e: any) => infoRef.current?.({ playing: false, error: YT_ERRORS[e.data] ?? "이 영상은 지금 나오지 않아요." }),
           },
         });
-      });
+      }, noPlayer);
       // 재생 중엔 0.25초마다 들은 시간을 알린다
       ytTimer = window.setInterval(() => {
         const p = playerRef.current;
@@ -164,7 +174,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
             if (end && !isPaused && position >= end * 1000) controller.pause();
           });
         });
-      });
+      }, noPlayer);
     }
 
     return () => {
@@ -180,7 +190,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
       host.innerHTML = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [song.id, song.externalId, song.platform, start, end]);
+  }, [song.id, song.externalId, song.platform, start, end, tries]);
 
   useImperativeHandle(
     ref,
@@ -197,6 +207,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
       };
       return {
         playFromStart,
+        reload: () => setTries((n) => n + 1),
         toggle() {
           const p = playerRef.current;
           if (!p) return;
@@ -266,5 +277,7 @@ export function checkYouTubePlayable(videoId: string, timeoutMs = 9000): Promise
           },
         });
       }),
+    // 플레이어를 못 받으면 미리 틀어 볼 수 없을 뿐, 곡은 낼 수 있다
+    () => null,
   );
 }

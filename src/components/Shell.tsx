@@ -1,17 +1,23 @@
 import { useRef, type ReactNode } from "react";
 import type { RoomSummary } from "../../shared/types";
 import { fillThumb } from "../thumb";
-import { statusLabel, useRooms } from "../rooms";
+import { roomsFailed, statusLabel, useRooms } from "../rooms";
 import { Link, usePath } from "../router";
 import { useWide } from "../useWide";
 import { NewRoomDialog, openNewRoom } from "./NewRoomDialog";
 import { ProfileBar } from "./ProfileBar";
 
-// PC 화면: 스포티파이 데스크톱 앱처럼 왼쪽엔 방 목록, 오른쪽엔 고른 방. '+ 새 방'은 가운데 창을 연다.
-// 휴대폰에서는 아무것도 감싸지 않고 원래 화면 그대로 둔다.
+// PC 화면: 스포티파이 데스크톱 앱처럼 왼쪽엔 방 목록, 오른쪽엔 고른 방. '+ 새 방'은 새 방 창을 연다.
+// 휴대폰에서는 화면을 감싸지 않고 새 방 창만 같이 둔다.
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useWide();
-  if (!wide) return <>{children}</>;
+  if (!wide)
+    return (
+      <>
+        {children}
+        <NewRoomDialog />
+      </>
+    );
   return (
     <div className="shell">
       <Sidebar />
@@ -57,7 +63,9 @@ function Sidebar() {
       </div>
       <div className="side-panel side-rooms">
         <div className="side-head">방 목록</div>
-        {rooms === null ? (
+        {roomsFailed() ? (
+          <p className="side-empty">아직 못 불러왔어요.</p>
+        ) : rooms === null ? (
           <div className="side-list" aria-busy="true" aria-label="방 목록을 불러오는 중">
             {[70, 55, 80, 45].map((w, i) => (
               <div key={i} className="side-room">

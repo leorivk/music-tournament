@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { tokens, useProfile } from "./api";
 import { Link, navigate, usePath } from "./router";
+import { Boundary, LostBar, Notice } from "./components/States";
 import { Shell } from "./components/Shell";
 import Lobby from "./pages/Lobby";
 import Room from "./pages/Room";
@@ -13,6 +14,15 @@ const Admin = lazy(() => import("./pages/Admin"));
 
 // 처음엔 본명·닉네임을 한 번 받고, 그다음 방 목록 → 방.
 export default function App() {
+  return (
+    <Boundary>
+      <Pages />
+      <LostBar />
+    </Boundary>
+  );
+}
+
+function Pages() {
   const path = usePath();
   const profile = useProfile();
   const host = path.match(/^\/h\/([A-Za-z0-9]+)/);
@@ -37,7 +47,7 @@ export default function App() {
     );
   // 큰 화면은 TV에 연결한 노트북에서 주소만 치고 여니 내 정보를 묻지 않는다
   if (tv) return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<main className="tv" aria-busy="true" />}>
         <Screen code={tv[1].toUpperCase()} />
       </Suspense>
     );
@@ -57,11 +67,17 @@ export default function App() {
       </Shell>
     );
   return (
-    <main className="page">
-      <h1>페이지를 찾지 못했어요</h1>
-      <p>
-        <Link href="/">방 목록으로</Link>
-      </p>
+    <main className="page narrow">
+      <Notice
+        title="없는 페이지예요"
+        action={
+          <Link className="button primary" href="/">
+            방 목록 보기
+          </Link>
+        }
+      >
+        주소가 조금 다른 것 같아요.
+      </Notice>
     </main>
   );
 }
