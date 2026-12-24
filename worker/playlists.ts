@@ -483,11 +483,14 @@ async function call(ctx: StepContext, provider: PlaylistProvider, url: string, i
   return res;
 }
 
+const couldNotMake = (provider: PlaylistProvider) => `${LABEL[provider]}에 플레이리스트를 만들지 못했어요. 잠시 뒤 다시 만들기를 눌러 주세요.`;
+
 async function failFrom(provider: PlaylistProvider, res: Response, what: string): Promise<never> {
   const text = await res.text().catch(() => "");
   console.warn("playlist api error", provider, what, res.status, text.slice(0, 300));
   if (provider === "spotify" && res.status === 403) throw new PlaylistError(spotifyForbidden(what, text));
-  throw new PlaylistError(`${LABEL[provider]}에서 ${what}를 하지 못했어요(${res.status}). 다시 시도해 주세요.`);
+  // 어느 단계에서 왜 멈췄는지는 위의 기록에 남는다. 사람에게는 무슨 일인지와 할 일만 말한다
+  throw new PlaylistError(couldNotMake(provider));
 }
 
 /** 스포티파이의 403은 이유가 여럿이라, 함께 온 설명을 보고 실제 이유를 말한다. what은 "곡 찾기"처럼 "기"로 끝난다. */
@@ -679,7 +682,7 @@ export async function processJob(ctx: StepContext, row: JobRow, items: JobItem[]
       await addItems(ctx, row, items);
       if (row.playlist_id) return true;
     }
-    throw new PlaylistError(`${LABEL[row.provider]} 플레이리스트를 만들지 못했어요. 다시 시도해 주세요.`);
+    throw new PlaylistError(couldNotMake(row.provider));
   } catch (err) {
     if (err instanceof OutOfBudget) return false;
     throw err;
