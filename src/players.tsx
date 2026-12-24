@@ -99,6 +99,8 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
   const playerRef = useRef<any>(null);
   const playingRef = useRef(false);
   const startedRef = useRef(false);
+  // 플레이어가 준비되기 전에 누른 듣기. 준비되면 바로 튼다
+  const wantedRef = useRef(false);
   const [tries, setTries] = useState(0);
   const infoRef = useRef(onInfo);
   infoRef.current = onInfo;
@@ -135,7 +137,10 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
             ...(bare ? { controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 } : {}),
           },
           events: {
-            onReady: () => autoPlay && playerRef.current?.playVideo?.(),
+            onReady: () => {
+              if (wantedRef.current) playNow.current();
+              else if (autoPlay) playerRef.current?.playVideo?.();
+            },
             onStateChange: (e: any) => {
               const playing = e.data === YT.PlayerState.PLAYING;
               playingRef.current = playing;
@@ -162,7 +167,10 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
             return;
           }
           playerRef.current = controller;
-          if (autoPlay) controller.addListener("ready", () => controller.play?.());
+          controller.addListener("ready", () => {
+            if (autoPlay || wantedRef.current) controller.play?.();
+            wantedRef.current = false;
+          });
           controller.addListener("playback_update", (e: any) => {
             const { isPaused, isBuffering, position, duration } = e.data ?? {};
             const playing = !isPaused && !isBuffering;
@@ -196,26 +204,29 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [song.id, song.externalId, song.platform, start, end, tries]);
 
+  const playNow = useRef(() => {});
   useImperativeHandle(
     ref,
     () => {
       const playFromStart = () => {
         const p = playerRef.current;
-        if (!p) return;
+        wantedRef.current = !p || (song.platform === "youtube" && !p.loadVideoById);
+        if (wantedRef.current) return;
         if (song.platform === "youtube") {
-          p.loadVideoById?.({ videoId: song.externalId, startSeconds: start, endSeconds: end });
+          p.loadVideoById({ videoId: song.externalId, startSeconds: start, endSeconds: end });
         } else {
           p.seek?.(0);
           p.play?.();
         }
       };
+      playNow.current = playFromStart;
       return {
         playFromStart,
         reload: () => setTries((n) => n + 1),
         toggle() {
           const p = playerRef.current;
-          if (!p) return;
           if (!startedRef.current) return playFromStart();
+          if (!p) return;
           if (song.platform === "youtube") {
             if (playingRef.current) p.pauseVideo?.();
             else p.playVideo?.();
@@ -224,6 +235,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
           }
         },
         pause() {
+          wantedRef.current = false;
           const p = playerRef.current;
           if (!p) return;
           if (song.platform === "youtube") p.pauseVideo?.();

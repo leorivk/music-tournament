@@ -353,7 +353,7 @@ function Final({ state, celebrate }: { state: RoomState; celebrate: boolean }) {
       {celebrate && winners.length > 0 && <Confetti />}
       <div>
         <p className="tv-eyebrow">{winners.length > 1 ? "오늘의 공동 우승" : "오늘의 우승"}</p>
-        <h1 className={`tv-winner${winners.length > 2 ? " several" : ""}`}>{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</h1>
+        <h1 className={`tv-winner${winners.length > 2 || winners.map((w) => w.nickname).join(", ").length > 7 ? " several" : ""}`}>{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</h1>
         <Standings rows={t.standings} />
         <p className="tv-lead tv-rank-by">{RANK_BY}</p>
       </div>
