@@ -1,4 +1,4 @@
-// 주제 음감회 모드의 진행과 점수. 누구인지·호스트인지 확인은 index.ts가 하고 여기로 넘긴다.
+// 주제 선곡 모드의 진행과 점수. 누구인지·호스트인지 확인은 index.ts가 하고 여기로 넘긴다.
 import type { Song } from "../shared/types";
 import { rankPlayers, rankRound, stepKey, type ThemePhase, type ThemeRankedSong, type ThemeRoundResult, type ThemeView } from "../shared/theme";
 

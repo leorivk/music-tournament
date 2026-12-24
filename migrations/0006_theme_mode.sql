@@ -1,4 +1,4 @@
--- 주제 음감회 모드. 워커가 첫 요청 때 자동으로 만들므로 직접 돌릴 필요는 없다.
+-- 주제 선곡 모드. 워커가 첫 요청 때 자동으로 만들므로 직접 돌릴 필요는 없다.
 ALTER TABLE rooms ADD COLUMN mode TEXT NOT NULL DEFAULT 'tournament';
 ALTER TABLE rooms ADD COLUMN theme_prompts TEXT;
 ALTER TABLE rooms ADD COLUMN theme_round INTEGER NOT NULL DEFAULT 0;

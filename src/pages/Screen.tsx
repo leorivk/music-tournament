@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { THEME_NAME, THEME_SHORT } from "../../shared/theme";
+import { THEME_NAME } from "../../shared/theme";
 import type { RoomState } from "../../shared/types";
 import { api, ApiError, fmtTime, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
@@ -13,7 +13,7 @@ import { fillThumb } from "../thumb";
 import { Confetti, tidyState } from "./Room";
 import { nextStep } from "./Theme";
 
-// 주제 음감회의 큰 화면. TV나 노트북에서 /tv/코드 를 열어 두면 여기서 곡이 나온다.
+// 주제 선곡의 큰 화면. TV나 노트북에서 /tv/코드 를 열어 두면 여기서 곡이 나온다.
 // 로그인이 필요 없고, 진행은 호스트의 폰에서 한다(호스트가 연 기기라면 여기서도 넘길 수 있다).
 
 export default function Screen({ code }: { code: string }) {
@@ -355,7 +355,7 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
       </button>
       {state.isHost && state.room.status === "collecting" && (
         <button className="small" disabled={busy || state.participants.length < 2} onClick={() => step("start")}>
-          {THEME_SHORT} 시작
+          시작하기
         </button>
       )}
       {state.isHost && playing && next && (

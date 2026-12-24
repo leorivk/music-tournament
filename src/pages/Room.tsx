@@ -1,6 +1,6 @@
 import { fillThumb } from "../thumb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { THEME_NAME, THEME_SHORT } from "../../shared/theme";
+import { THEME_NAME } from "../../shared/theme";
 import type { LinkPreview, Member, PlaylistProvider, PlaylistView, RoomState, RoomStatus, Song } from "../../shared/types";
 import { api, ApiError, copyText, fmtTime, getProfile, hostLink, inviteLink, parseTimeInput, tokens } from "../api";
 import { ignoreShortcut } from "../keys";
@@ -30,11 +30,11 @@ const TOURNAMENT_STEPS: StepItem[] = [
 ];
 const THEME_STEPS: StepItem[] = [
   { status: "collecting", label: "모이기" },
-  { status: "playing", label: THEME_SHORT },
+  { status: "playing", label: THEME_NAME },
   { status: "finished", label: "결과" },
 ];
 const stepsOf = (state: RoomState) => (state.theme ? THEME_STEPS : TOURNAMENT_STEPS);
-/** "한 사람당 2곡". 주제 음감회는 라운드 수 */
+/** "한 사람당 2곡". 주제 선곡은 라운드 수 */
 const quota = (state: RoomState) => (state.theme ? `라운드 ${state.theme.rounds}개` : `한 사람당 ${state.room.perPerson}곡`);
 
 /** 서버 상태를 바꾸는 요청. 성공하면 바뀐 방 상태를, 실패하면 null을 돌려준다. */
@@ -240,7 +240,7 @@ export default function Room({ code }: { code: string }) {
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
-  // 음감회 중에는 머리를 접고 지금 할 일(곡 고르기, 점수 매기기)만 남긴다
+  // 주제 선곡 중에는 머리를 접고 지금 할 일(곡 고르기, 점수 매기기)만 남긴다
   if (state.theme && room.status === "playing") {
     return (
       <main className="page narrow theme-page">
@@ -462,7 +462,7 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
   const patch = (body: Record<string, unknown>) => act("", body, "PATCH");
   return (
     <div className="settings">
-      {/* 주제 음감회는 라운드 결과에서 늘 낸 사람을 공개한다 */}
+      {/* 주제 선곡은 라운드 결과에서 늘 낸 사람을 공개한다 */}
       {!theme && <label className="switch">
         <input type="checkbox" checked={room.showSubmitters} disabled={busy} onChange={(e) => patch({ showSubmitters: e.target.checked })} />
         <span>누가 낸 곡인지 같이 보여 주기</span>
@@ -1194,7 +1194,7 @@ export function Playlists({ state, act, busy }: { state: RoomState; act: Act; bu
 
   if (!isHost && !lists.length) return null;
   const nothingConnected = isHost && options && !Object.values(options).some((v) => v === "ready");
-  // 주제 음감회에서는 지금 할 수 없는 일을 결과 화면에서 권하지 않는다
+  // 주제 선곡에서는 지금 할 수 없는 일을 결과 화면에서 권하지 않는다
   if (state.theme && !lists.length && !choosable.length) return null;
   if (nothingConnected && !lists.length) {
     return (

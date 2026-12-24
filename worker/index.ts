@@ -141,7 +141,7 @@ interface EntryRow {
   thumbnail: string | null;
   start_seconds: number;
   duration_seconds: number | null;
-  /** 주제 음감회: 몇 번째 라운드에 낸 곡인지, 트는 순서 */
+  /** 주제 선곡: 몇 번째 라운드에 낸 곡인지, 트는 순서 */
   round: number | null;
   play_order: number | null;
 }
@@ -237,7 +237,7 @@ async function requireParticipant(env: Env, request: Request, room: RoomRow): Pr
 
 const isTheme = (room: RoomRow) => room.mode === "theme";
 
-/** 지금 곡을 낼 수 있는지. 주제 음감회는 라운드마다 곡을 고르는 동안에만 낸다 */
+/** 지금 곡을 낼 수 있는지. 주제 선곡은 라운드마다 곡을 고르는 동안에만 낸다 */
 function requireCollecting(room: RoomRow): void {
   const open = isTheme(room) ? room.status === "playing" && room.theme_phase === "pick" : room.status === "collecting";
   if (!open) throw new HttpError(409, isTheme(room) && room.status === "collecting" ? "호스트가 시작하면 곡을 낼 수 있어요." : "곡 제출이 마감됐어요.");
@@ -249,7 +249,7 @@ const openSql = (room: RoomRow) =>
     ? `EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'playing' AND theme_phase = 'pick' AND theme_round = ${Number(room.theme_round)})`
     : "EXISTS (SELECT 1 FROM rooms WHERE id = ? AND status = 'collecting')";
 
-/** 한 사람이 낼 수 있는 곡 수. 주제 음감회는 라운드마다 한 곡 */
+/** 한 사람이 낼 수 있는 곡 수. 주제 선곡은 라운드마다 한 곡 */
 const limitOf = (room: RoomRow) => (isTheme(room) ? 1 : room.per_person);
 const limitMessage = (room: RoomRow) => (isTheme(room) ? "이번 주제에는 이미 한 곡을 냈어요." : `한 사람당 ${room.per_person}곡까지 낼 수 있어요.`);
 const roundSql = (room: RoomRow) => (isTheme(room) ? ` AND round = ${Number(room.theme_round)}` : "");
@@ -313,7 +313,7 @@ const LIST_DAYS = 14;
 async function listRooms(env: Env, request: Request): Promise<Response> {
   const since = now() - LIST_DAYS * 24 * 3600 * 1000;
   // 내 정보도 같은 질의 안에서 찾아 DB를 한 번만 오간다.
-  // 표지(첫 곡 썸네일, 끝난 방은 우승곡, 주제 음감회는 끝난 라운드에서 점수가 가장 높은 곡)는 곡이 공개된 뒤에만 보낸다. 모으는 중엔 누가 뭘 냈는지 비밀이라서.
+  // 표지(첫 곡 썸네일, 끝난 방은 우승곡, 주제 선곡은 끝난 라운드에서 점수가 가장 높은 곡)는 곡이 공개된 뒤에만 보낸다. 모으는 중엔 누가 뭘 냈는지 비밀이라서.
   const { results } = await env.DB.prepare(
     `WITH me AS (SELECT id FROM users WHERE token = ?1)
      SELECT r.code, r.title, r.mode, r.status, r.created_at,
@@ -424,7 +424,7 @@ async function join(env: Env, request: Request, room: RoomRow): Promise<Response
   if (existing) {
     if (!existing.user_id) await env.DB.prepare("UPDATE participants SET user_id = ? WHERE id = ?").bind(user.id, existing.id).run();
   } else {
-    // 주제 음감회는 도중에 와도 다음 곡부터 점수를 매기고 다음 라운드에 곡을 낼 수 있다
+    // 주제 선곡은 도중에 와도 다음 곡부터 점수를 매기고 다음 라운드에 곡을 낼 수 있다
     if (isTheme(room) && room.status === "finished") throw new HttpError(409, "이미 끝난 방이에요. 구경은 할 수 있어요.");
     if (!isTheme(room) && room.status !== "collecting") throw new HttpError(409, "곡을 다 모은 방이라 지금은 참가할 수 없어요. 구경은 할 수 있어요.");
     await insertParticipant(env, room.id, user);
@@ -553,7 +553,7 @@ async function updateEntry(env: Env, request: Request, room: RoomRow, entryId: s
 
 async function deleteEntry(env: Env, request: Request, room: RoomRow, entryId: string): Promise<Response> {
   // 호스트는 토너먼트 시작 전(곡 모으기·곡 공개)까지 누구 곡이든 뺄 수 있다
-  // (주제 음감회는 아무도 남의 곡을 뺄 수 없다. 안 나오는 곡은 넘기면 된다)
+  // (주제 선곡은 아무도 남의 곡을 뺄 수 없다. 안 나오는 곡은 넘기면 된다)
   if (!isTheme(room) && (await isHostRequest(env, request, room))) {
     if (room.status !== "collecting" && room.status !== "revealed") {
       throw new HttpError(409, "토너먼트가 시작돼서 곡을 뺄 수 없어요. 대진표가 깨져요.");
@@ -648,7 +648,7 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
     hosts.push({ id: isHost ? (p.user_id ? `u-${p.user_id}` : `p-${p.id}`) : null, nickname: p.nickname, creator: false, joined: true });
   }
 
-  // 주제 음감회에서는 이번 라운드에 낸 곡만 센다. 무슨 곡인지는 보내지 않는다
+  // 주제 선곡에서는 이번 라운드에 낸 곡만 센다. 무슨 곡인지는 보내지 않는다
   const theme = isTheme(room);
   const mineNow = (e: EntryRow) => !theme || e.round === room.theme_round;
   const counts = new Map<string, number>();
@@ -1118,7 +1118,7 @@ async function undo(env: Env, request: Request, room: RoomRow): Promise<Response
   return json(await buildState(env, request, { ...room, status: "playing" }));
 }
 
-// ---------------------------------------------------------------- 주제 음감회
+// ---------------------------------------------------------------- 주제 선곡
 
 async function themeStep(env: Env, request: Request, room: RoomRow): Promise<Response> {
   await requireHost(env, request, room);
