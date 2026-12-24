@@ -7,6 +7,7 @@ import { Bracket } from "./Bracket";
 import { useWide } from "../useWide";
 import { Link } from "../router";
 import { Go } from "./Go";
+import { ListenSettings } from "./ListenSettings";
 import { Sheet } from "./Sheet";
 import { originalLink } from "./SongCard";
 import "./stage.css";
@@ -50,6 +51,8 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
   const [playerError, setPlayerError] = useState<Record<Side, PlayerInfo | null>>({ a: null, b: null });
   const [picked, setPicked] = useState<Side | null>(null);
   const [showBracket, setShowBracket] = useState(false);
+  // 듣기 설정을 연 곡
+  const [tuning, setTuning] = useState<Side | null>(null);
   const wide = useWide();
   const a = useRef<PlayerHandle>(null);
   const bRef = useRef<PlayerHandle>(null);
@@ -64,6 +67,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
     setPlayerError({ a: null, b: null });
     setPicked(null);
     setStarting(null);
+    setTuning(null);
     setActive("a");
   }, [match?.id]);
 
@@ -226,9 +230,24 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                   <h2 className="contender-title" title={song.title}>
                     {song.title}
                   </h2>
-                  {(song.artist || song.submitter) && <p className="contender-artist">{[song.artist, song.submitter && `${song.submitter} 님이 낸 곡`].filter(Boolean).join(" · ")}</p>}
+                  {(song.artist || song.submitter) && (
+                    <p className="contender-artist">
+                      {song.submitter && <strong>{song.submitter} 님이 낸 곡</strong>}
+                      {song.submitter && song.artist && " · "}
+                      {song.artist}
+                    </p>
+                  )}
                 </div>
-                <ClipProgress progress={progress[side]} playing={playing[side]} />
+                <div className="clip-line">
+                  <ClipProgress progress={progress[side] ?? { elapsed: 0, total: clip }} playing={playing[side]} />
+                  {/* 시작 위치는 유튜브 곡에만 있다 */}
+                  {song.platform === "youtube" && (
+                    <button className="ghost small tune" onClick={() => setTuning(side)} aria-haspopup="dialog" aria-label={`${song.title} 시작 위치와 듣는 시간 바꾸기`}>
+                      {song.startSeconds ? `${fmtTime(song.startSeconds)}부터` : "처음부터"}
+                      <span className="tune-word">바꾸기</span>
+                    </button>
+                  )}
+                </div>
                 {playerError[side] && (
                   <p className="error small" role="alert">
                     {playerError[side].error}
@@ -264,6 +283,11 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
         <p className="muted center">다음 대결을 준비하고 있어요</p>
       )}
 
+      {tuning && pair[tuning] && (
+        <Sheet title="듣기 설정" onClose={() => setTuning(null)}>
+          <ListenSettings only={pair[tuning]!.id} state={state} act={act} busy={busy} flash={flash} />
+        </Sheet>
+      )}
       {showBracket && (
         <Sheet title="대진표" wide onClose={() => setShowBracket(false)}>
           <Bracket data={b} songs={songs} />
@@ -274,8 +298,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
 }
 
 /** 얼마나 들었는지: 0:12 / 0:30 */
-function ClipProgress({ progress, playing }: { progress: Progress | null; playing: boolean }) {
-  if (!progress) return <div className="clip-progress idle" aria-hidden />;
+function ClipProgress({ progress, playing }: { progress: Progress; playing: boolean }) {
   const { elapsed, total } = progress;
   const pct = total > 0 ? Math.min(100, (elapsed / total) * 100) : 0;
   return (

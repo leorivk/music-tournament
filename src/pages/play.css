@@ -72,3 +72,27 @@
   .shell .page > .collect-cols > *, .shell .page > .collect-cols > .theme-col > .block:first-child { margin-top: 0; }
   .shell .page > .collect-cols { margin-top: 2rem; }
 }
+
+/* 주제 선곡을 PC에서: 듣기는 왼쪽에 표지, 오른쪽에 곡 이름과 점수. 곡 고르기는 왼쪽에 주제와 사람들, 오른쪽에 곡 내기 */
+.listen-side { display: contents; }
+@media (min-width: 1024px) {
+  .shell .theme-page:has(.listen, .my-pick) > :is(.theme-head, .theme-body) { max-width: 1120px; }
+  .shell .listen { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 3.5rem; padding-top: clamp(1.5rem, 9vh, 5.5rem); text-align: left; }
+  .shell .listen-art { grid-area: 1 / 1 / 3 / 2; width: 100%; max-width: none; margin: 0; }
+  .shell .listen-prompt { grid-column: 2; font-size: 1.125rem; }
+  .shell .listen-side { grid-column: 2; display: flex; flex-direction: column; align-items: flex-start; width: 100%; margin-top: 0.5rem; }
+  .shell .listen:not(:has(.listen-art)) { grid-template-columns: minmax(0, 1fr); }
+  .shell .listen:not(:has(.listen-art)) > * { grid-column: 1; }
+  .shell .listen-title { font-size: clamp(1.75rem, 2.6vw, 2.5rem); line-height: 1.2; -webkit-line-clamp: 3; margin-bottom: 0.35rem; }
+  .shell .listen .rate-box { max-width: 400px; margin-top: 2rem; }
+  .shell .listen .rate-ask { text-align: left; font-size: 1.125rem; margin-bottom: 0.85rem; }
+  .shell .listen .rated { align-items: flex-start; margin-top: 1.5rem; }
+  .shell .listen .fold { width: 100%; margin-top: 1.75rem; }
+  .shell .listen .fold summary { margin: 0; }
+
+  .shell .theme-body:has(> .my-pick) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 4rem; padding-top: clamp(1.5rem, 9vh, 5.5rem); }
+  .shell .theme-body > .my-pick { grid-area: 1 / 2 / 3 / 3; margin: 0; padding: 1.75rem; border-radius: 12px; background: var(--surface-2); align-self: start; }
+  .shell .theme-body:has(> .my-pick) > .prompt-block { padding: 0; }
+  .shell .theme-body:has(> .my-pick) .prompt { font-size: clamp(2.25rem, 3.6vw, 3.25rem); line-height: 1.15; }
+  .shell .theme-body:has(> .my-pick) > .block { margin-top: 2.25rem; }
+}
