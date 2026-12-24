@@ -72,3 +72,7 @@
 .winner-hero.narrow .reveal-button { width: 100%; }
 .winner-hero.narrow .band-text { width: 100%; }
 .winner-hero.narrow { padding-bottom: 0.5rem; }
+/* 고른 사람을 추가하는 버튼은 목록이 길어도 늘 보인다. 안 누르고 닫으면 추가되지 않으므로 */
+.picker-add { position: sticky; bottom: 0; padding: 0.75rem 0; background: linear-gradient(180deg, transparent, var(--surface-2) 0.75rem); }
+.picker-add button { width: 100%; min-height: 48px; }
+.rank-by { font-size: 0.875rem; }

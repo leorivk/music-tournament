@@ -1,8 +1,12 @@
+import { useEffect, useRef } from "react";
 import type { BracketData, Song } from "../../shared/types";
 
 // 라운드별 대진표
 export function Bracket({ data, songs }: { data: BracketData; songs: Record<string, Song> }) {
   const name = (id: string | null) => (id ? (songs[id]?.title ?? "?") : "");
+  // 옆으로 긴 대진표는 지금 겨루는 곳부터 보인다
+  const now = useRef<HTMLDivElement>(null);
+  useEffect(() => now.current?.scrollIntoView({ block: "nearest", inline: "center" }), []);
   const byes = (r: number) => data.matches.filter((m) => m.round === r && m.isBye).length;
   return (
     <div className="bracket">
@@ -14,7 +18,7 @@ export function Bracket({ data, songs }: { data: BracketData; songs: Record<stri
           {data.matches
             .filter((m) => m.round === r && !m.isBye)
             .map((m) => (
-              <div className={`bracket-match${m.id === data.currentMatchId ? " current" : ""}`} key={m.id}>
+              <div ref={m.id === data.currentMatchId ? now : undefined} className={`bracket-match${m.id === data.currentMatchId ? " current" : ""}`} key={m.id}>
                 {(["a", "b"] as const).map((side) => {
                   const id = m[side];
                   const cls = m.winner ? (m.winner === id ? " win" : " lose") : "";
