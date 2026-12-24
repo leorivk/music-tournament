@@ -180,3 +180,17 @@ export function useJustRevealed(t: ThemeView | null | undefined): boolean {
   // 결과로 바뀐 첫 그림에서도 순위가 잠깐 다 보이지 않게, 저장되기 전에도 알아챈다
   return !!t && t.phase === "result" && (round === t.round || prev.current === `${t.round}:listen`);
 }
+
+/** 폰이 먼저 결과를 말해 버리지 않게, 큰 화면에서 순위가 다 열릴 때까지는 false */
+export function useOpened(t: ThemeView, revealing: boolean): boolean {
+  const key = `${t.round}:${t.phase}`;
+  const [done, setDone] = useState("");
+  const count = t.phase === "result" ? (t.results[t.results.length - 1]?.songs.length ?? 0) : 0;
+  useEffect(() => {
+    if (!revealing) return setDone("");
+    const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setDone(key), quick ? 1500 : 2600 + count * revealGap(count));
+    return () => window.clearTimeout(timer);
+  }, [revealing, key, count]);
+  return !revealing || done === key;
+}

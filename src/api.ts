@@ -158,10 +158,13 @@ export function fmtTime(sec: number | null | undefined): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
 }
 
-/** "1:30", "90", "1:02:03" → 초 */
+/** "1:30", "90", "1:02:03", "1분 30초" → 초 */
 export function parseTimeInput(value: string): number | null {
   const v = value.trim();
   if (!v) return 0;
+  // '1분 30초'라고 적은 것도 읽는다
+  const said = /^(?:(\d+)\s*분)?\s*(?:(\d+)\s*초)?$/.exec(v);
+  if (said) return Number(said[1] ?? 0) * 60 + Number(said[2] ?? 0);
   // '130'처럼 쌍점을 빼고 적은 것은 1:30으로 읽는다. 두 자리까지는 초
   if (/^\d{3,4}$/.test(v) && Number(v.slice(-2)) < 60) return Number(v.slice(0, -2)) * 60 + Number(v.slice(-2));
   if (/^\d+$/.test(v)) return Number(v);
