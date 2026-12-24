@@ -46,6 +46,8 @@
 @media (min-width: 1024px) {
   .shell .theme-head { grid-template-columns: auto 1fr auto; }
   .shell .theme-head h1 { text-align: left; max-width: none; }
+  /* 준비하는 동안 '첫 주제 열기'가 화면 밖에 숨지 않게 */
+  .shell .page > .collect-cols + .dock { position: sticky; bottom: 0; z-index: 8; margin-top: 0; padding: 2rem 0 1.25rem; background: linear-gradient(180deg, transparent, var(--bg) 1.5rem); }
   .shell .theme-page > .dock .rate-box { width: 400px; }
   /* 진행하는 동안 '지금 할 일'은 PC에서도 아래에 붙어 있다 */
   .shell .theme-page > .dock {

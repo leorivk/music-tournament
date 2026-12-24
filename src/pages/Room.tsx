@@ -233,7 +233,7 @@ export default function Room({ code }: { code: string }) {
     <div className="toast-slot" role="status" aria-live="polite">
       {toast && (
         // 열려 있는 창보다 위에 떠야 창 안에서 누른 일의 결과가 보인다
-        <div className="toast" key={toast.text} popover="manual" ref={(el) => el?.showPopover?.()}>
+        <div className="toast" key={toast.text} popover="manual" ref={(el) => void el?.showPopover?.()}>
           {toast.text}
           {toast.undo && (
             <button
@@ -842,6 +842,8 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
       if (next && typeof next === "object" && "room" in next) onAdded(next);
     } catch (err) {
       setError((err as Error).message);
+      // 다시 눌러도 안 되는 곡이면 버튼을 치운다
+      if (err instanceof ApiError && err.status === 409 && !err.data.needsConfirm) setPreview(null);
       // 듣기가 시작되면 이 칸이 곧 사라지므로, 원래 곡이 남았다는 말은 알림으로도 보여 준다
       if (replace) flash((err as Error).message);
     } finally {
