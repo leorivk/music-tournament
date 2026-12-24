@@ -22,7 +22,7 @@ import {
 } from "./playlists";
 import { ensureSchema } from "./schema";
 import { rankTheme, rateSong, savePrompts, startTheme, stepTheme, ThemeError, themeView, type RatingRow } from "./theme";
-import { THEME_NAME, cleanPrompts, drawPrompts, type ThemePhase } from "../shared/theme";
+import { THEME_NAME, START_ROUNDS, cleanPrompts, type ThemePhase } from "../shared/theme";
 import { sameTitle } from "../shared/title";
 
 export interface Env extends PlaylistEnv {
@@ -381,7 +381,7 @@ async function createRoom(env: Env, request: Request): Promise<Response> {
       await env.DB.prepare(
         "INSERT INTO rooms (id, code, title, host_token, host_user_id, per_person, max_size, clip_seconds, status, show_submitters, created_at, mode, theme_prompts) VALUES (?, ?, ?, ?, ?, 2, 16, ?, 'collecting', 0, ?, ?, ?)",
       )
-        .bind(id, code, title, hostToken, user.id, theme ? 90 : 30, now(), theme ? "theme" : "tournament", theme ? JSON.stringify(drawPrompts(3)) : null)
+        .bind(id, code, title, hostToken, user.id, theme ? 90 : 30, now(), theme ? "theme" : "tournament", theme ? JSON.stringify(Array(START_ROUNDS).fill("")) : null)
         .run();
     } catch (err) {
       if (String(err).includes("UNIQUE")) continue;
@@ -400,9 +400,7 @@ async function updateRoom(env: Env, request: Request, room: RoomRow): Promise<Re
   const next = { ...room };
   if (body.prompts !== undefined) {
     requireMode(room, "theme");
-    const prompts = cleanPrompts(body.prompts);
-    await savePrompts(env.DB, room, prompts);
-    next.theme_prompts = JSON.stringify(prompts);
+    next.theme_prompts = await savePrompts(env.DB, room, cleanPrompts(body.prompts));
   }
   if (body.title !== undefined) next.title = cutChars(String(body.title).trim(), 60).trim() || room.title;
   if (body.perPerson !== undefined) next.per_person = clampInt(body.perPerson, 1, 5, room.per_person);

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import type { RoomState, RoomSummary } from "../shared/types";
+import { PROMPTS } from "../shared/theme";
 import worker, { type Env } from "./index";
 
 // 주제 선곡: 여러 명이 실제 주소를 불러 한 판을 끝까지 한다. 이 컴퓨터 안의 임시 D1으로 돌리고, 유튜브는 흉내만 낸다.
@@ -259,7 +260,7 @@ test("일찍 마치면 결과가 나온 라운드까지만 센다", async () => 
 });
 
 test("주제: 지난 라운드와 곡이 모인 라운드는 못 바꾸고, 앞으로 나올 것은 바꾼다", async () => {
-  await fail(400, "PATCH", `/rooms/${code}`, host, { prompts: [" "] });
+  await fail(400, "PATCH", `/rooms/${code}`, host, { prompts: [] });
   await fail(403, "PATCH", `/rooms/${code}`, jin, { prompts: ["몰래"] });
   await ok("POST", `/rooms/${code}/start`, host, {});
   await ok("PATCH", `/rooms/${code}`, host, { prompts: ["바꾼 주제", "둘째 주제"] });
@@ -268,6 +269,36 @@ test("주제: 지난 라운드와 곡이 모인 라운드는 못 바꾸고, 앞�
   const s = (await ok("PATCH", `/rooms/${code}`, host, { prompts: ["바꾼 주제", "새 둘째", "셋째"] })) as RoomState;
   expect([s.theme!.rounds, s.theme!.prompt, s.theme!.prompts]).toEqual([3, "바꾼 주제", ["바꾼 주제", "새 둘째", "셋째"]]);
   expect((await state(jin)).theme!.prompts).toBeNull();
+});
+
+test("주제: 비워 둔 칸은 그 차례에 정해지고, 적은 것과 나중에 적은 것은 그대로 나온다", async () => {
+  const r = (await ok("POST", "/rooms", host, { title: "빈칸", mode: "theme" })).code;
+  const get = async () => ((await ok("GET", `/rooms/${r}/state`, host)) as RoomState).theme!;
+  const go = async (s: string) => ok("POST", `/rooms/${r}/step`, host, { step: s, at: (await get()).at });
+  expect((await get()).prompts).toEqual(["", "", ""]);
+  await ok("POST", `/rooms/${r}/join`, jin, {});
+  await ok("PATCH", `/rooms/${r}`, host, { prompts: ["", "내가 적은 주제", "", ""] });
+  await ok("POST", `/rooms/${r}/start`, host, {});
+  const first = (await get()).prompt!;
+  expect(PROMPTS).toContain(first);
+  expect((await get()).prompts).toEqual([first, "내가 적은 주제", "", ""]);
+  // 지금 보이는 주제는 비워도 그대로 남는다
+  expect(((await ok("PATCH", `/rooms/${r}`, host, { prompts: ["", "내가 적은 주제", "", ""] })) as RoomState).theme!.prompt).toBe(first);
+  const round = async () => {
+    for (const h of [host, jin]) await ok("POST", `/rooms/${r}/entries`, h, { url: link() });
+    for (let i = 0; i < 4; i++) await go("next");
+  };
+  await round();
+  expect((await get()).prompt).toBe("내가 적은 주제");
+  await ok("PATCH", `/rooms/${r}`, host, { prompts: [first, "내가 적은 주제", "", "늦게 적은 주제"] });
+  await round();
+  const third = (await get()).prompt!;
+  expect(PROMPTS).toContain(third);
+  expect(third).not.toBe(first);
+  // 뒤로 갔다 와도 같은 주제
+  await go("back");
+  await go("next");
+  expect((await get()).prompts).toEqual([first, "내가 적은 주제", third, "늦게 적은 주제"]);
 });
 
 test("혼자서는 시작할 수 없다", async () => {
