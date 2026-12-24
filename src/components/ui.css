@@ -68,3 +68,4 @@ input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--danger); }
 dialog.sheet:focus { outline: none; }
 /* 알림은 화면 맨 위 층(popover)에 뜬다. 브라우저가 붙이는 기본 모양을 지운다 */
 .toast[popover] { inset: auto auto 1.25rem 50%; margin: 0; border: 0; overflow: visible; }
+.missing-note p { text-wrap: balance; }
