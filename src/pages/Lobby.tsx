@@ -116,7 +116,7 @@ function HomeNotice() {
 /** 방 이름 아래 한 줄: 지금 무엇을 하는 중인지와 누구의 방인지만 */
 function roomLine(r: RoomSummary): string {
   const whose = r.isHost ? "내 방" : r.hostName ? `${r.hostName} 님의 방` : "";
-  const part = r.cohost ? "나도 호스트" : !r.isHost && r.joined ? "참가 중" : "";
+  const part = r.cohost ? "나도 호스트" : !r.isHost && r.joined && r.status !== "finished" ? "참가 중" : "";
   return [r.status === "finished" ? `곡 ${r.entryCount}개` : statusLabel(r), whose, part].filter(Boolean).join(" · ");
 }
 

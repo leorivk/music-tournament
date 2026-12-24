@@ -278,7 +278,7 @@ function AdminRoomRow({
           <div className="row">
             <input className="grow" value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} placeholder={room.code} autoComplete="off" />
             <button type="button" onClick={() => setConfirming(false)}>
-              안 지우기
+              그대로 두기
             </button>
             <button className="danger" disabled={busy || confirmCode.trim().toUpperCase() !== room.code}>
               이 방 지우기
