@@ -108,7 +108,7 @@ function HomeNotice() {
   }, []);
   return (
     <div className="toast-slot" role="status" aria-live="polite">
-      {text && <div className="toast">{text}</div>}
+      {text && <div className="toast" popover="manual" ref={(el) => void el?.showPopover?.()}>{text}</div>}
     </div>
   );
 }

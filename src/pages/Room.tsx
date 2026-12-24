@@ -7,7 +7,7 @@ import { Bracket } from "../components/Bracket";
 import { DeleteRoom } from "../components/DeleteRoom";
 import { LineFigure } from "../components/LineFigure";
 import { CannotOpen, Notice, SlowNote } from "../components/States";
-import { reported, useRetry } from "../net";
+import { reported, useRetry, useLost } from "../net";
 import { ProfileBar } from "../components/ProfileBar";
 import { Dock } from "../components/Dock";
 import { Go } from "../components/Go";
@@ -446,7 +446,7 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
       {/* 주제 선곡은 라운드 결과에서 늘 낸 사람을 공개한다 */}
       {!theme && <label className="switch">
         <input type="checkbox" checked={room.showSubmitters} disabled={busy} onChange={(e) => patch({ showSubmitters: e.target.checked })} />
-        <span>누가 낸 곡인지 같이 보여 주기</span>
+        <span>누가 냈는지 공개하기</span>
       </label>}
       {/* 끝난 방에서는 바꿔도 달라지는 게 없는 값이라 숨긴다 */}
       {room.status !== "finished" && <div className="settings-grid">
@@ -460,6 +460,7 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
               </option>
             ))}
           </select>
+          {state.participants.some((p) => p.count > room.perPerson) && <span className="field-help">이미 낸 곡은 그대로 있어요</span>}
         </label>
         )}
         <label>
@@ -486,7 +487,6 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
         </label>
         )}
       </div>}
-      {collecting && !theme && state.participants.some((p) => p.count > room.perPerson) && <p className="hint">이미 낸 곡은 그대로 있어요</p>}
       {!locked && <p className="hint">곡이 더 많으면 한 사람당 한 곡은 남기고 무작위로 줄여요</p>}
       <Hosts state={state} act={act} busy={busy} flash={flash} />
       {/* 링크에 넣을 열쇠는 방을 만든 기기나 진행자 링크를 연 기기에만 있다 */}
@@ -745,6 +745,7 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
   // 링크가 아니라 제목을 적었을 때, 그 제목
   const [words, setWords] = useState("");
   const [loading, setLoading] = useState(false);
+  const [again, setAgain] = useState(0);
   // 유튜브 영상이 이 브라우저에서 실제로 재생되는지 미리 틀어 본 결과
   const [playCheck, setPlayCheck] = useState<"idle" | "checking" | "ok" | "blocked">("idle");
   const [busy, setBusy] = useState(false);
@@ -762,6 +763,7 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
   useEffect(() => {
     setPreview(null);
     setError("");
+    cutOff.current = false;
     setWords("");
     setConfirmed(false);
     setOverride(false);
@@ -787,7 +789,9 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
           } else setPlayCheck("ok");
         }
       } catch (err) {
-        if (!cancelled) setError((err as Error).message);
+        if (cancelled) return;
+        cutOff.current = err instanceof ApiError && err.status === 0;
+        setError(cutOff.current ? "인터넷이 끊겼어요. 연결되면 이어서 찾아볼게요" : (err as Error).message);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -796,7 +800,18 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [url, code, replace, theme, mine]);
+  }, [url, code, replace, theme, mine, again]);
+
+  // 끊긴 사이에 붙여 넣은 링크는 연결이 돌아오면 다시 찾아본다
+  const cutOff = useRef(false);
+  const lost = useLost();
+  const lookAgain = useCallback(() => {
+    if (cutOff.current) setAgain((n) => n + 1);
+  }, []);
+  useRetry(lookAgain);
+  useEffect(() => {
+    if (!lost) lookAgain();
+  }, [lost, lookAgain]);
 
   const drafted = !!preview && !error;
   useEffect(() => {
@@ -836,7 +851,8 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
       });
       setUrl("");
       setShowStart(false);
-      flash(replace ? "곡을 바꿨어요" : "곡을 냈어요");
+      // 주제 선곡은 화면이 바로 '곡을 냈어요'로 바뀐다
+      if (replace || !theme) flash(replace ? "곡을 바꿨어요" : "곡을 냈어요");
       // PC에서는 이어서 다음 링크를 붙여 넣는다. 폰에서는 자판이 불쑥 올라오지 않게 둔다
       if (!matchMedia("(pointer: coarse)").matches) urlRef.current?.focus();
       if (next && typeof next === "object" && "room" in next) onAdded(next);
@@ -1088,7 +1104,7 @@ function Watch({ state }: { state: RoomState }) {
         <p className="muted watch-note">같이 듣고 더 좋은 쪽을 말해 주세요. 노래는 호스트 화면에서 나와요</p>
         {last && (
           <p className="last-winner" key={last.id + round?.done}>
-            방금 <strong>{last.title}</strong> 이겼어요
+            방금 이긴 곡: <strong>{last.title}</strong>
           </p>
         )}
         {match?.a && match.b ? (
@@ -1170,7 +1186,7 @@ function WinnerHero({ state, act, busy, flash, wide, celebrate, settingsButton }
   const champion = state.bracket?.champion ? songs[state.bracket.champion] : null;
 
   const revealSubmitters = useCallback(async () => {
-    if (await act("", { showSubmitters: true }, "PATCH")) flash("누가 낸 곡인지 공개했어요");
+    if (await act("", { showSubmitters: true }, "PATCH")) flash("누가 냈는지 공개했어요");
   }, [act, flash]);
 
   if (!champion) return null;
