@@ -196,6 +196,7 @@ export function PreviewBar() {
       미리보기
       <a style={link} href={`/r/${CODE}`}>폰</a>
       <a style={link} href={`/tv/${CODE}`}>큰 화면</a>
+      {self === top && <a style={link} href="/both.html">나란히</a>}
       <a
         style={link}
         href={`/r/${CODE}`}
