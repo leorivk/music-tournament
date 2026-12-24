@@ -298,7 +298,7 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
           <div className="row tv-play">
             {info.error ? (
               // 여기서 못 트는 곡도 같이 들을 수는 있게 원래 자리로 보낸다
-              <a className="button" href={originalLink(song)} target="_blank" rel="noreferrer">
+              <a className="button primary" href={originalLink(song)} target="_blank" rel="noreferrer">
                 {song.platform === "youtube" ? "유튜브에서 틀기" : "스포티파이에서 틀기"}
               </a>
             ) : (

@@ -22,8 +22,8 @@ interface Props {
   celebrate?: boolean;
 }
 
-/** 이기는 법. 시작 전에 한 번, 큰 화면의 최종 순위 아래에 한 번 나온다 */
-export const RULE = "라운드마다 1위 곡을 낸 사람이 1승이고, 승이 가장 많은 사람이 우승해요. 승이 같으면 점수 합으로 정해요.";
+/** 이기는 법. 큰 화면의 최종 순위 아래에 나온다. 시작 전에는 폰에서 짧게 알려 준다 */
+export const RULE = "라운드마다 1위 곡을 낸 사람이 1승, 승이 가장 많은 사람이 우승이에요. 승이 같으면 점수 합으로 정해요.";
 
 export const screenLink = (code: string) => `${location.origin}/tv/${code}`;
 
@@ -156,7 +156,7 @@ function Gathering({ state, act, busy, flash, code, apply }: Props) {
             <ol className="todo plain">
               <li>주제에 어울리는 곡을 하나 골라 유튜브나 스포티파이 링크로 내요</li>
               <li>큰 화면에서 나오는 곡을 다 같이 들으면서, 폰으로 1점부터 5점까지 매겨요</li>
-              <li>{RULE}</li>
+              <li>라운드마다 1위 곡을 낸 사람이 1승을 가져가고, 승이 가장 많으면 우승해요</li>
             </ol>
           </section>
         )}
