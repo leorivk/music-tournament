@@ -15,6 +15,7 @@ import { fillThumb } from "../thumb";
 import { useWide } from "../useWide";
 import { AddSong, BandArt, Confetti, How, Join, PasteHelp, Playlists, Settings, type Act, type Flash } from "./Room";
 import "./play.css";
+import { useJustMoved } from "../components/justMoved";
 
 // 주제 선곡의 참가자 화면(주로 폰). 곡은 큰 화면(/tv/코드)에서 나오고, 여기서는 곡을 고르고 점수를 매긴다.
 // 호스트에게는 아래에 넘기는 버튼이 붙는다.
@@ -683,18 +684,8 @@ interface Next {
   screenOff?: "now" | "later";
 }
 
-/** 넘기는 버튼을 빠르게 두 번 눌러 다음 것까지 지나치지 않게, 화면이 바뀐 직후에는 잠깐 쉰다 */
-export function useJustMoved(at: string): boolean {
-  const [seen, setSeen] = useState(at);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSeen(at), 1200);
-    return () => window.clearTimeout(timer);
-  }, [at]);
-  return seen !== at;
-}
-
 /** 뒤로 가는 버튼에도 어디로 가는지 적는다 */
-export const backLabel = (t: ThemeView) => (t.phase === "pick" ? "앞 주제 결과" : t.phase === "listen" ? (t.pos === 0 ? "곡 다시 받기" : "이전 곡") : "마지막 곡으로");
+export const backLabel = (t: ThemeView) => (t.phase === "pick" ? "앞 주제 결과" : t.phase === "listen" ? (t.pos === 0 ? "곡 더 받기" : "이전 곡") : "마지막 곡으로");
 
 /** 지금 단계에서 앞으로 넘기는 버튼의 이름, 넘겨도 좋은 때인지, 왜 그런지 한 줄 */
 export function nextStep(state: RoomState, opened = true, left = state.theme!.screen?.song?.left ?? null): Next {

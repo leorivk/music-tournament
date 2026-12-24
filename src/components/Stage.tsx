@@ -12,6 +12,7 @@ import { originalLink } from "./SongCard";
 import "./stage.css";
 import { fmtTime } from "../api";
 import { ignoreShortcut } from "../keys";
+import { useJustMoved } from "./justMoved";
 
 // 호스트 진행 화면: 두 곡을 틀고, 다 같이 정한 곡을 누른다.
 // 재생 단추와 남은 시간은 곡 카드에만 둔다.
@@ -75,6 +76,9 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
     [refs],
   );
 
+  // 다음 경기로 막 넘어왔을 때 한 번 더 눌린 화살표가 안 들은 경기를 정하지 않게
+  const moved = useJustMoved(String(match?.id ?? ""));
+
   const decided = b.matches.filter((m) => !m.isBye && m.winner).length;
   const undo = useCallback(async () => {
     if (decided) await act("/undo", { decided });
@@ -109,16 +113,16 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
       else if (k === "2") playSide("b", true);
       else if (e.key === "ArrowLeft") {
         e.preventDefault();
-        pick("a");
+        if (!moved) pick("a");
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        pick("b");
+        if (!moved) pick("b");
       } else if (k === "z") undo();
       else if (k === "f") toggleFullscreen();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, playSide, pick, undo]);
+  }, [active, playSide, pick, undo, moved]);
 
   function onInfo(side: Side, song: Song, info: PlayerInfo) {
     setPlaying((p) => (p[side] === info.playing ? p : { ...p, [side]: info.playing }));
