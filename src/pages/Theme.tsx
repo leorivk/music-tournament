@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { RoomState } from "../../shared/types";
 import { drawPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, SCORES, type ThemeSong, type ThemeView } from "../../shared/theme";
 import { copyText, inviteLink } from "../api";
@@ -80,6 +80,7 @@ function Gathering({ state, act, busy, flash }: Props) {
   const t = state.theme!;
   const people = state.participants;
   const enough = people.length >= 2;
+  const draft: Draft = useRef<string[] | null>(null);
   const invite = async () => (await copyText(inviteLink(room.code))) && flash("참가 링크를 복사했어요. 친구들에게 보내 주세요");
   const minutes = room.clipSeconds ? Math.max(5, Math.round((t.rounds * people.length * (room.clipSeconds + 20) + t.rounds * 180) / 300) * 5) : 0;
   return (
@@ -118,7 +119,7 @@ function Gathering({ state, act, busy, flash }: Props) {
                 <li>
                   <h3>시작하기</h3>
                   <p className="muted small">{enough ? `지금 ${people.length}명이에요. 다 왔으면 눌러 주세요. 첫 주제가 바로 나와요.` : "두 명이 모이면 시작할 수 있어요."}</p>
-                  <button className={enough ? "primary" : ""} disabled={busy || !enough} onClick={() => act("/start")}>
+                  <button className={enough ? "primary" : ""} disabled={busy || !enough} onClick={async () => (await saveDraft(act, draft)) && act("/start")}>
                     음감회 시작
                   </button>
                 </li>
@@ -131,7 +132,7 @@ function Gathering({ state, act, busy, flash }: Props) {
                 <summary>
                   주제 {t.rounds}개 보고 고치기{minutes > 0 && enough && <span className="muted"> · 약 {minutes}분</span>}
                 </summary>
-                <PromptEditor t={t} act={act} busy={busy} flash={flash} />
+                <PromptEditor t={t} act={act} busy={busy} flash={flash} draft={draft} />
               </details>
               <details className="fold">
                 <summary>
@@ -179,8 +180,12 @@ function Gathering({ state, act, busy, flash }: Props) {
   );
 }
 
-/** 주제를 고치고, 바꾸고, 늘리고, 뺀다. 고친 것은 저장을 눌러야 반영된다. locked개까지는 이미 지나서 못 고친다 */
-function PromptEditor({ t, act, busy, flash, locked = 0 }: { t: ThemeView; act: Act; busy: boolean; flash: (m: string) => void; locked?: number }) {
+/** 아직 저장하지 않은 주제. 저장을 잊고 시작하거나 넘겨도 사라지지 않게, 넘기기 전에 먼저 저장한다 */
+type Draft = RefObject<string[] | null>;
+const saveDraft = async (act: Act, draft: Draft) => !draft.current || !!(await act("", { prompts: draft.current }, "PATCH"));
+
+/** 주제를 고치고, 바꾸고, 늘리고, 뺀다. locked개까지는 이미 지나서 못 고친다 */
+function PromptEditor({ t, act, busy, flash, draft, locked = 0 }: { draft: Draft; t: ThemeView; act: Act; busy: boolean; flash: (m: string) => void; locked?: number }) {
   const saved = t.prompts ?? [];
   const [rows, setRows] = useState(saved);
   const [pack, setPack] = useState<string | undefined>(undefined);
@@ -195,6 +200,12 @@ function PromptEditor({ t, act, busy, flash, locked = 0 }: { t: ThemeView; act: 
   };
   const filled = rows.map((r) => r.trim()).filter(Boolean);
   const dirty = filled.join("\n") !== savedKey;
+  useEffect(() => {
+    draft.current = dirty && filled.length ? filled : null;
+    return () => {
+      draft.current = null;
+    };
+  });
   return (
     <div className="prompt-editor">
       <ol>
@@ -510,7 +521,8 @@ function HostSteps({ state, act, busy, flash, opened }: Props & { opened: boolea
   const next = nextStep(state, opened);
   const [more, setMore] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const step = (s: string) => act("/step", { step: s, at: t.at });
+  const draft: Draft = useRef<string[] | null>(null);
+  const step = async (s: string) => (await saveDraft(act, draft)) && act("/step", { step: s, at: t.at });
   useEffect(() => {
     if (more) box.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [more]);
@@ -522,7 +534,7 @@ function HostSteps({ state, act, busy, flash, opened }: Props & { opened: boolea
         <section className="card stack" ref={box}>
           <h2>진행 설정</h2>
           <h3>주제</h3>
-          <PromptEditor t={t} act={act} busy={busy} flash={flash} locked={locked} />
+          <PromptEditor t={t} act={act} busy={busy} flash={flash} draft={draft} locked={locked} />
           {canFinish && (
             <div>
               <button disabled={busy} onClick={() => step("finish")}>
