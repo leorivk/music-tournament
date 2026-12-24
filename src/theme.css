@@ -48,6 +48,7 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .prompt-editor ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
 .prompt-editor li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
 .prompt-editor li input { flex: 1 1 220px; min-width: 0; }
+@media (max-width: 560px) { .prompt-editor li input { flex-basis: 100%; } }
 .prompt-editor li.locked { color: var(--muted); padding: 0.4rem 1.1rem; }
 .packs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .packs button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
