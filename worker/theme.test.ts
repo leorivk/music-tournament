@@ -204,6 +204,72 @@ test("도중에 온 사람: 지금 곡부터 점수를 매기고 다음 라운�
   expect((await state(su)).theme!.submitted).toBe(1);
 });
 
+test("시작한 뒤에 온 사람도 들어온 사람, 기다리는 수, 점수 매길 수, 순위에 모두 들어간다", async () => {
+  await ok("POST", `/rooms/${code}/start`, host, {});
+  for (const h of [host, jin, min]) await submit(h);
+  // 모두 낸 뒤에 한 명이 온다: 한 명을 더 기다린다
+  await ok("POST", `/rooms/${code}/join`, su, {});
+  let s = await state();
+  expect(s.participants.map((p) => [p.nickname, p.count])).toEqual([["호스트", 1], ["진", 1], ["민", 1], ["수", 0]]);
+  expect([s.room.participantCount, s.participants.length - s.theme!.submitted]).toEqual([4, 1]);
+  expect(s.theme!.standings.map((x) => x.nickname)).toContain("수");
+  await step("next");
+  for (let i = 0; i < 3; i++) {
+    expect((await state()).theme!.songs[i].raters).toBe(3);
+    await rate(su, 4);
+    await step("next");
+  }
+  // 다음 라운드에서는 곡도 내고 순위에 점수가 쌓인다
+  await step("next");
+  await submit(su);
+  await submit(jin);
+  await step("next");
+  for (let i = 0; i < 2; i++) {
+    await rate(host, 5);
+    await step("next");
+  }
+  s = await state(su);
+  expect(s.theme!.standings.find((x) => x.nickname === "수")).toMatchObject({ me: true, wins: 1, points: 5 });
+});
+
+test("큰 화면: 켜졌는지, 곡이 얼마나 남았는지, 안 나오는지를 폰에 알려 준다", async () => {
+  const screen = async () => (await state(jin)).theme!.screen;
+  const tell = (body: unknown) => ok("POST", `/rooms/${code}/screen`, {}, body);
+  expect(await screen()).toEqual({ on: false, song: null });
+  await tell({ on: true, at: "0:pick:0", song: null });
+  expect(await screen()).toEqual({ on: true, song: null });
+
+  await ok("POST", `/rooms/${code}/start`, host, {});
+  for (const h of [host, jin, min]) await submit(h);
+  await step("next");
+  const playing = { playing: true, left: 50, ended: false, problem: false };
+  await tell({ on: true, at: "0:listen:0", song: playing });
+  let s = await screen();
+  expect(s.song).toMatchObject({ playing: true, ended: false, problem: false });
+  expect(s.song!.left).toBeGreaterThan(45);
+  expect(s.song!.left).toBeLessThanOrEqual(50);
+  // 멈춰 있으면 남은 시간도 그대로다
+  await tell({ on: true, at: "0:listen:0", song: { ...playing, playing: false, left: 12 } });
+  expect((await screen()).song!.left).toBe(12);
+  await tell({ on: true, at: "0:listen:0", song: { ...playing, playing: false, problem: true, left: "많이" } });
+  expect((await screen()).song).toEqual({ playing: false, left: null, ended: false, problem: true });
+  // 다음 곡으로 넘어가면 앞 곡의 소식은 쓰지 않는다
+  await step("next");
+  expect(await screen()).toEqual({ on: true, song: null });
+
+  // 한동안 소식이 없거나, 닫았다고 알려 오면 꺼진 것이다
+  await env.DB.prepare("UPDATE rooms SET screen_at = screen_at - 41000 WHERE code = ?").bind(code).run();
+  expect((await screen()).on).toBe(false);
+  await tell({ on: true, at: "0:listen:1", song: playing });
+  expect((await screen()).on).toBe(true);
+  await tell({ on: false });
+  expect((await screen()).on).toBe(false);
+
+  // 토너먼트 방에는 없다
+  const other = (await ok("POST", "/rooms", host, { title: "토너먼트", mode: "tournament" })).code;
+  await fail(409, "POST", `/rooms/${other}/screen`, {}, { on: true });
+});
+
 test("호스트가 뒤로 갔다 와도 순서와 점수가 그대로다", async () => {
   await ok("POST", `/rooms/${code}/start`, host, {});
   await fail(409, "POST", `/rooms/${code}/step`, host, { step: "back", at: "0:pick:0" });

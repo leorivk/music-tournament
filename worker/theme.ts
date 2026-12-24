@@ -1,6 +1,6 @@
 // 주제 선곡 모드의 진행과 점수. 누구인지·호스트인지 확인은 index.ts가 하고 여기로 넘긴다.
 import type { Song } from "../shared/types";
-import { fillPrompt, rankPlayers, rankRound, stepKey, type ThemePhase, type ThemeRankedSong, type ThemeRoundResult, type ThemeView } from "../shared/theme";
+import { fillPrompt, rankPlayers, rankRound, stepKey, type ThemePhase, type ThemeRankedSong, type ScreenSong, type ThemeRoundResult, type ThemeScreen, type ThemeView } from "../shared/theme";
 
 export class ThemeError extends Error {
   constructor(
@@ -18,6 +18,8 @@ export interface ThemeRoom {
   theme_round: number;
   theme_phase: ThemePhase;
   theme_pos: number;
+  screen_at: number | null;
+  screen_state: string | null;
 }
 export interface ThemeEntry {
   id: string;
@@ -114,7 +116,40 @@ export function themeView<E extends ThemeEntry>(
     songs,
     results,
     standings: rankPlayers(people, scored).map(({ id, nickname, wins, points, rank }) => ({ nickname, me: id === meId, wins, points, rank })),
+    screen: screenOf(room, Date.now()),
   };
+}
+
+// ---------------------------------------------------------------- 큰 화면
+
+/** 큰 화면은 15초마다, 그리고 바뀔 때마다 소식을 보낸다. 두 번을 연달아 놓치면 꺼진 것으로 본다 */
+const SCREEN_ALIVE_MS = 40_000;
+
+/** 큰 화면이 켜져 있는지, 지금 곡이 얼마나 남았는지. 지난 곡의 소식은 쓰지 않는다 */
+export function screenOf(room: ThemeRoom, now: number): ThemeScreen {
+  const gone = now - (room.screen_at ?? 0);
+  let last: { at?: string; song?: ScreenSong | null } = {};
+  try {
+    last = JSON.parse(room.screen_state ?? "{}") ?? {};
+  } catch {
+    /* 읽을 수 없으면 없는 것으로 */
+  }
+  if (!room.screen_at || gone > SCREEN_ALIVE_MS) return { on: false, song: null };
+  const song = last.at === stepKey(room.theme_round, room.theme_phase, room.theme_pos) ? (last.song ?? null) : null;
+  if (!song) return { on: true, song: null };
+  const left = song.left !== null && song.playing ? Math.max(0, song.left - gone / 1000) : song.left;
+  return { on: true, song: { ...song, left } };
+}
+
+/** 큰 화면이 보낸 소식을 적어 둔다. 로그인 없이 보내므로 정해진 모양만 받는다 */
+export async function saveScreen(db: D1Database, room: ThemeRoom, body: { on?: unknown; at?: unknown; song?: unknown }): Promise<void> {
+  const s = body.song && typeof body.song === "object" ? (body.song as Partial<ScreenSong>) : null;
+  const left = typeof s?.left === "number" && Number.isFinite(s.left) ? Math.min(24 * 3600, Math.max(0, s.left)) : null;
+  const song = s && { playing: s.playing === true, left, ended: s.ended === true, problem: s.problem === true };
+  await db
+    .prepare("UPDATE rooms SET screen_at = ?, screen_state = ? WHERE id = ?")
+    .bind(body.on === true ? Date.now() : null, JSON.stringify({ at: String(body.at ?? "").slice(0, 40), song }), room.id)
+    .run();
 }
 
 // ---------------------------------------------------------------- 진행 (호스트)

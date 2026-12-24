@@ -41,7 +41,7 @@ export default function App() {
         <Screen code={tv[1].toUpperCase()} />
       </Suspense>
     );
-  if (!profile) return <Welcome />;
+  if (!profile) return <Welcome code={room?.[1].toUpperCase()} />;
   if (room) {
     const code = room[1].toUpperCase();
     return (

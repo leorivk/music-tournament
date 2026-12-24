@@ -21,7 +21,7 @@ import {
   winnerDescription,
 } from "./playlists";
 import { ensureSchema } from "./schema";
-import { rankTheme, rateSong, savePrompts, startTheme, stepTheme, ThemeError, themeView, type RatingRow } from "./theme";
+import { rankTheme, rateSong, savePrompts, startTheme, saveScreen, stepTheme, ThemeError, themeView, type RatingRow } from "./theme";
 import { THEME_NAME, START_ROUNDS, cleanPrompts, type ThemePhase } from "../shared/theme";
 import { sameTitle } from "../shared/title";
 
@@ -115,6 +115,8 @@ interface RoomRow {
   theme_round: number;
   theme_phase: ThemePhase;
   theme_pos: number;
+  screen_at: number | null;
+  screen_state: string | null;
 }
 interface ParticipantRow {
   id: string;
@@ -1156,6 +1158,13 @@ async function themeStep(env: Env, request: Request, room: RoomRow): Promise<Res
   return json(await buildState(env, request, await getRoom(env, room.code)));
 }
 
+/** 큰 화면(/tv/코드)이 켜져 있다는 소식. 큰 화면은 로그인하지 않는다 */
+async function themeScreen(env: Env, request: Request, room: RoomRow): Promise<Response> {
+  requireMode(room, "theme");
+  await saveScreen(env.DB, room, await readBody(request));
+  return json({ ok: true });
+}
+
 async function themeRate(env: Env, request: Request, room: RoomRow): Promise<Response> {
   requireMode(room, "theme");
   const p = await requireParticipant(env, request, room);
@@ -1397,6 +1406,7 @@ async function handleApi(request: Request, env: Env, url: URL, ctx: ExecutionCon
   if (action === "undo" && method === "POST") return undo(env, request, room);
   if (action === "step" && method === "POST") return themeStep(env, request, room);
   if (action === "rate" && method === "POST") return themeRate(env, request, room);
+  if (action === "screen" && method === "POST") return themeScreen(env, request, room);
   throw new HttpError(404, "없는 주소예요.");
 }
 

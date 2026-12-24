@@ -51,6 +51,23 @@ export interface ThemeStanding {
   rank: number;
 }
 
+/** 큰 화면(/tv/코드)이 알려 주는 지금 모습 */
+export interface ThemeScreen {
+  /** 켜 둔 큰 화면이 있는지 */
+  on: boolean;
+  /** 지금 차례의 곡이 어디까지 나왔는지. 아직 틀기 전이면 null */
+  song: ScreenSong | null;
+}
+export interface ScreenSong {
+  playing: boolean;
+  /** 남은 시간(초). 곡 길이를 모르면 null */
+  left: number | null;
+  /** 정한 시간만큼 다 나왔다 */
+  ended: boolean;
+  /** 큰 화면에서 이 곡이 안 나온다 */
+  problem: boolean;
+}
+
 export interface ThemeView {
   rounds: number;
   /** 지금 라운드(0부터) */
@@ -72,6 +89,7 @@ export interface ThemeView {
   /** 끝난 라운드들 */
   results: ThemeRoundResult[];
   standings: ThemeStanding[];
+  screen: ThemeScreen;
 }
 
 export const stepKey = (round: number, phase: ThemePhase, pos: number) => `${round}:${phase}:${phase === "listen" ? pos : 0}`;

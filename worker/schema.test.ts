@@ -32,5 +32,5 @@ test("예전 DB의 끝난 방은 토너먼트로 남고 결과가 그대로다",
   const s = (await get("/rooms/OLDONE/state")) as RoomState;
   expect([s.room.mode, s.room.status, s.bracket!.champion, s.songs!.length, s.theme]).toEqual(["tournament", "finished", "b", 2, null]);
   expect((await get("/rooms"))[0]).toMatchObject({ code: "OLDONE", mode: "tournament", cover: "cover-b" });
-  expect((await db.prepare("SELECT v FROM schema_version").first<{ v: number }>())!.v).toBe(4);
+  expect((await db.prepare("SELECT v FROM schema_version").first<{ v: number }>())!.v).toBe(5);
 });
