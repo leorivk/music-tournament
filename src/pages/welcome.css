@@ -6,6 +6,3 @@
 .welcome .skel-title { margin: 0.4rem auto; }
 .welcome form { gap: 1rem; }
 .welcome button.big { width: 100%; min-height: 52px; margin-top: 0.5rem; }
-.field-help, label > .error { font-weight: 400; font-size: 0.8125rem; }
-.field-help { color: var(--muted); }
-input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--danger); }

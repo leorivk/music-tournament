@@ -144,8 +144,6 @@ button.left { align-self: flex-start; }
   border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
 }
 .back:hover { color: var(--text); }
-.profile { position: relative; }
-.profile-pop { position: absolute; right: 0; top: 2.4rem; width: 260px; z-index: 5; box-shadow: var(--shadow-heavy); background: var(--card); }
 
 /* 방 목록 */
 .room-list { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.75rem; }
@@ -374,7 +372,7 @@ a.button.small { padding: 0.35rem 0.85rem; font-size: 0.875rem; }
 
 .shell-main { background: var(--bg); border-radius: 8px; min-width: 0; position: relative; overflow: clip; }
 .topbar { position: absolute; top: 12px; right: 16px; z-index: 4; }
-.topbar .profile > button { background: rgba(0, 0, 0, 0.55); color: var(--text); }
+.topbar .me-button { background: rgba(0, 0, 0, 0.55); color: var(--text); }
 .shell main.page { max-width: none; margin: 0; padding: 0 2rem 6rem; }
 .shell main.page.focus { padding-top: 0.75rem; }
 .shell .focus-bar { padding-right: 15rem; min-height: 44px; }

@@ -133,6 +133,22 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** 폰처럼 메신저로 바로 보내는 창이 있는 기기인지. PC의 공유 창은 낯설어서 쓰지 않는다 */
+export const SHARES = typeof navigator !== "undefined" && !!navigator.share && matchMedia("(pointer: coarse)").matches;
+
+/** 링크를 보낸다. 보내는 창이 없거나 안 열리면 복사한다 */
+export async function sendLink(title: string, url: string): Promise<"sent" | "copied" | "no"> {
+  if (SHARES) {
+    try {
+      await navigator.share({ title, url });
+      return "sent";
+    } catch (err) {
+      if ((err as Error).name === "AbortError") return "no";
+    }
+  }
+  return (await copyText(url)) ? "copied" : "no";
+}
+
 export function fmtTime(sec: number | null | undefined): string {
   if (sec == null) return "";
   const s = Math.max(0, Math.round(sec));
