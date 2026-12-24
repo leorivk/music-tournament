@@ -126,12 +126,9 @@ export default function Admin() {
           </button>
         </div>
         <h1>관리자</h1>
-        <p className="muted small">숨긴 방은 방 목록에서만 빠지고, 링크로는 계속 들어갈 수 있어요. 지운 방은 되살릴 수 없어요.</p>
       </header>
 
-      <Connections call={call} flash={flash} />
-
-      <section className="card">
+      <section className="block">
         <div className="row between wrap">
           <h2>전체 방 {rooms?.length ?? ""}</h2>
           <input className="admin-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="방 이름, 코드, 만든 사람으로 찾기" />
@@ -164,6 +161,7 @@ export default function Admin() {
           </div>
         )}
       </section>
+      <Connections call={call} flash={flash} />
       {toast && <div className="toast">{toast}</div>}
     </main>
   );
@@ -227,7 +225,7 @@ function AdminRoomRow({
               run(async () => {
                 await call(`/rooms/${room.code}`, "PATCH", { hidden: !room.hidden });
                 await reload();
-                flash(room.hidden ? "방 목록에 다시 보여요" : "방 목록에서 숨겼어요");
+                flash(room.hidden ? "방 목록에 다시 보여요" : "방 목록에서 숨겼어요. 링크로는 계속 들어갈 수 있어요");
               })
             }
           >
@@ -421,11 +419,9 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
   }
 
   return (
-    <section className="card">
+    <section className="block">
       <h2>플레이리스트 계정</h2>
-      <p className="muted small">
-        여기서 연결한 계정에 결과 플레이리스트가 만들어져요. 방을 만든 사람이 결과 화면에서 '플레이리스트 만들기'를 눌러야 만들어요.
-      </p>
+      <p className="muted">결과 화면에서 만드는 플레이리스트가 이 계정에 생겨요</p>
       {error && (
         <p className="error top-gap">
           {error}{" "}
@@ -450,12 +446,12 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
                       ? `Cloudflare 비밀값 ${c.secretNames.join(", ")}을 넣으면 연결할 수 있어요.`
                       : c.connected
                         ? `${c.account ?? "연결된 계정"} 계정에 만들어요`
-                        : "아직 연결하지 않았어요."}
+                        : "아직 연결하지 않았어요"}
                   </div>
                 </div>
                 <div className="row wrap">
                   {c.configured && !c.connected && (
-                    <button className="primary small" disabled={busy !== null} onClick={() => connect(c.provider)}>
+                    <button className="small" disabled={busy !== null} onClick={() => connect(c.provider)}>
                       연결하기
                     </button>
                   )}
@@ -481,8 +477,8 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
                   )}
                 </div>
               </div>
-              <div className="admin-note">
-                개발자 콘솔에 넣을 리디렉션 주소
+              <details className="redirect small">
+                <summary>개발자 콘솔에 넣을 주소 보기</summary>
                 <div className="row wrap">
                   <code className="redirect-uri">{c.redirectUri}</code>
                   <button
@@ -492,7 +488,7 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
                     주소 복사하기
                   </button>
                 </div>
-              </div>
+              </details>
             </div>
           ))}
         </div>
