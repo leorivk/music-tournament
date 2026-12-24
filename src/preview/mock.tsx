@@ -1,17 +1,17 @@
 // 미리보기 브랜치 전용. main에 합치지 않는다.
-// 서버와 DB 없이, 이 브라우저 안에서만 가짜 사람 다섯 명과 음감회를 한다. /api 요청은 하나도 밖으로 나가지 않는다.
+// 서버와 DB 없이, 이 브라우저 안에서만 가짜 사람 다섯 명과 주제 선곡을 한다. /api 요청은 하나도 밖으로 나가지 않는다.
 import type { RoomState, Song } from "../../shared/types";
 import { cleanPrompts, drawPrompts, stepKey, type ThemePhase } from "../../shared/theme";
 import { parseLink } from "../../worker/links";
 import { themeView, type RatingRow, type ThemeRoom } from "../../worker/theme";
 
 const CODE = "DEMO";
-const KEY = "mt:preview";
+const KEY = "mt:preview2";
 // 주소에 ?many=13을 붙이면 사람이 많을 때의 첫 라운드 마지막 곡에서 시작한다 (배치 확인용)
 const many = Number(new URLSearchParams(location.search).get("many"));
 if (many) {
   localStorage.setItem("mt:many", String(many));
-  localStorage.removeItem("mt:preview");
+  localStorage.removeItem("mt:preview2");
 }
 const BOTS = ["지우", "민서", "도윤", "하린", "서준", "예은", "시우", "수아", "건우", "채원", "현우", "다은", "준서", "유진"].slice(0, Number(localStorage.getItem("mt:many")) || 5);
 const SONGS: [string, string, string][] = [
@@ -61,7 +61,7 @@ const fresh = (): Db => {
   return db;
 };
 const blank = (): Db => ({
-  title: "12월 음감회",
+  title: "12월 모임",
   clip: 60,
   room: { id: CODE, status: "collecting", theme_prompts: JSON.stringify(["첫눈 오는 밤, 혼자 걷는 길에 트는 곡", "열일곱 살의 나를 한 번에 불러오는 곡", "나를 소개하는 단 한 곡"]), theme_round: 0, theme_phase: "pick", theme_pos: 0 },
   entries: [],
@@ -176,8 +176,8 @@ function handle(method: string, path: string, body: any): [number, unknown] {
   if (path === "/rooms" && method === "GET")
     return done(200, [{ code: CODE, title: db.title, mode: "theme", status: db.room.status, hostName: "은호", participantCount: people(db).length, entryCount: db.entries.length, joined: true, isHost: role() === "host", cohost: false, createdAt: 0, cover: null }]);
   if (path === "/rooms") {
-    if (body.mode !== "theme") return no("미리보기에서는 '주제 음감회'만 해 볼 수 있어요.");
-    Object.assign(db, fresh(), { title: String(body.title || "12월 음감회") });
+    if (body.mode !== "theme") return no("미리보기에서는 '주제 선곡'만 해 볼 수 있어요.");
+    Object.assign(db, fresh(), { title: String(body.title || "12월 모임") });
     db.room.theme_prompts = JSON.stringify(drawPrompts(3));
     return done(201, { code: CODE, hostToken: "preview" });
   }
