@@ -415,9 +415,11 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
       )}
       {state.isHost && playing && next && (
         <>
-          <button className="small" disabled={busy || t.at === "0:pick:0"} onClick={() => step("back")}>
-            {backLabel(t)}
-          </button>
+          {t.at !== "0:pick:0" && (
+            <button className="small" disabled={busy} onClick={() => step("back")}>
+              {backLabel(t)}
+            </button>
+          )}
           <button className={`small${next.ready ? " primary" : ""}`} disabled={busy || !!next.blocked} onClick={() => step("next")}>
             {next.label}
           </button>
