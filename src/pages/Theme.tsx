@@ -28,9 +28,6 @@ interface Props {
   celebrate?: boolean;
 }
 
-/** 이기는 법. 큰 화면의 최종 순위 아래에 나온다. 시작 전에는 폰에서 짧게 알려 준다 */
-export const RULE = "주제마다 1위 곡을 낸 사람이 1승. 승이 같으면 점수 합으로 정해요";
-
 export const screenLink = (code: string) => `${location.origin}/tv/${code}`;
 
 // 끝날 때 방 화면의 틀이 바뀌어 이 화면이 새로 만들어지므로, 컴포넌트 밖에 기억해 둔다

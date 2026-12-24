@@ -147,7 +147,7 @@ export default function Admin() {
         {rooms === null ? (
           !error && <p className="muted small top-gap">불러오는 중…</p>
         ) : shown.length === 0 ? (
-          <p className="muted small top-gap">{q ? "찾는 방이 없어요. 다른 말로 찾아 보세요." : "아직 만든 방이 없어요."}</p>
+          <p className="muted small top-gap">{q ? "찾는 방이 없어요. 다른 말로 찾아 보세요" : "아직 만든 방이 없어요"}</p>
         ) : (
           <div className="admin-list">
             {shown.map((r) => (
@@ -219,7 +219,7 @@ function AdminRoomRow({
         </div>
         <div className="row wrap admin-actions">
           <button onClick={onToggle} aria-expanded={open}>
-            {open ? "접기" : "곡·참가자"}
+            {open ? "곡과 참가자 접기" : "곡과 참가자 보기"}
           </button>
           <button
             disabled={busy}
@@ -231,7 +231,7 @@ function AdminRoomRow({
               })
             }
           >
-            {room.hidden ? "다시 보이기" : "숨기기"}
+            {room.hidden ? "목록에 다시 보이기" : "목록에서 숨기기"}
           </button>
           <button
             disabled={busy}
@@ -247,7 +247,7 @@ function AdminRoomRow({
             호스트 링크 새로 받기
           </button>
           <button className="danger" disabled={busy} onClick={() => setConfirming((v) => !v)}>
-            지우기
+            이 방 지우기
           </button>
         </div>
       </div>
@@ -278,10 +278,10 @@ function AdminRoomRow({
           <div className="row">
             <input className="grow" value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} placeholder={room.code} autoComplete="off" />
             <button type="button" onClick={() => setConfirming(false)}>
-              그만두기
+              안 지우기
             </button>
             <button className="danger" disabled={busy || confirmCode.trim().toUpperCase() !== room.code}>
-              영구 삭제
+              이 방 지우기
             </button>
           </div>
         </form>
@@ -462,7 +462,7 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
                   {c.connected && confirm !== c.provider && (
                     <>
                       <button className="small" disabled={busy !== null} onClick={() => connect(c.provider)}>
-                        다시 연결
+                        다시 연결하기
                       </button>
                       <button className="small" disabled={busy !== null} onClick={() => setConfirm(c.provider)}>
                         연결 끊기
@@ -475,7 +475,7 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
                         그대로 두기
                       </button>
                       <button className="danger small" disabled={busy !== null} onClick={() => unlink(c.provider)}>
-                        정말 끊기
+                        연결 끊기
                       </button>
                     </>
                   )}
@@ -489,7 +489,7 @@ function Connections({ call, flash }: { call: Call; flash: (m: string) => void }
                     className="ghost small"
                     onClick={async () => flash((await copyText(c.redirectUri)) ? "주소를 복사했어요" : "복사하지 못했어요. 직접 골라 복사해 주세요.")}
                   >
-                    복사
+                    주소 복사하기
                   </button>
                 </div>
               </div>

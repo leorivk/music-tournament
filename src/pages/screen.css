@@ -1,0 +1,14 @@
+/* 큰 화면: 멀리서 보는 글과 버튼도 화면 크기를 따라 커진다 */
+.tv button, .tv .button { font-size: max(16px, calc(var(--u) * 1.4)); min-height: max(44px, calc(var(--u) * 3.6)); padding: 0 max(1.1rem, calc(var(--u) * 1.8)); }
+.tv button.link { min-height: 0; padding: 0; }
+.tv-center p, .tv-center .muted { font-size: max(16px, calc(var(--u) * 1.7)); }
+.tv-center button.big { font-size: max(18px, calc(var(--u) * 2)); min-height: max(56px, calc(var(--u) * 5)); padding: 0 calc(var(--u) * 4); }
+.tv-center .text-link { font-size: max(14px, calc(var(--u) * 1.2)); color: var(--muted); }
+.tv-logo { width: max(96px, calc(var(--u) * 8)); }
+.tv-eyebrow { color: var(--muted); }
+.tv-people li { background: none; padding: 0; }
+.tv-people { gap: calc(var(--u) * 0.6) calc(var(--u) * 2.4); }
+.tv .pickers li { background: none; padding: 0; }
+.tv .pickers { gap: calc(var(--u) * 0.6) calc(var(--u) * 2.2); }
+.tv-controls { right: calc(var(--u) * 1.5); bottom: calc(var(--u) * 1.5); }
+.tv .lost { font-size: calc(var(--u) * 1.4); }
