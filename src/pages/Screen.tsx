@@ -164,8 +164,10 @@ function Listen({ state }: { state: RoomState }) {
   const player = useRef<PlayerHandle>(null);
   const [info, setInfo] = useState<PlayerInfo>({ playing: false });
   const [ended, setEnded] = useState(false);
+  const [started, setStarted] = useState(false);
   const onInfo = (i: PlayerInfo) => {
     setInfo((p) => ({ ...p, ...i }));
+    if (i.playing || i.error) setStarted(true);
     if (i.ended) setEnded(true);
     else if (i.playing) setEnded(false);
   };
@@ -194,6 +196,8 @@ function Listen({ state }: { state: RoomState }) {
           <div className="player-slot">
             <SongPlayer ref={player} song={song} clipSeconds={clip} bare autoPlay height={song.platform === "spotify" ? 80 : undefined} onInfo={onInfo} />
           </div>
+          {/* 영상이 나오기 전까지는 검은 화면 대신 표지를 보여 준다 */}
+          {song.platform === "youtube" && song.thumbnail && <img className={`tv-cover${started ? " gone" : ""}`} src={fillThumb(song.thumbnail)} alt="" />}
           {ended && song.platform === "youtube" && (
             <div className="ended-cover">
               <p>잘 들었어요</p>
