@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RoomMode, RoomSummary } from "../../shared/types";
 import { LineFigure } from "../components/LineFigure";
-import { ModePicker } from "../components/ModePicker";
+import { focusModes, ModePicker } from "../components/ModePicker";
 import { ProfileBar } from "../components/ProfileBar";
 import { clearHomeNotice, createRoom, homeNotice, statusLabel, useRooms } from "../rooms";
 import { Link } from "../router";
@@ -48,7 +48,8 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
   // PC 새 방 창과 같은 기본 이름을 미리 채운다
   const defaultTitle = profile ? `${profile.nickname}의 음모론` : "";
   const [title, setTitle] = useState(defaultTitle);
-  const [mode, setMode] = useState<RoomMode>("tournament");
+  const [mode, setMode] = useState<RoomMode | null>(null);
+  const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const open = rooms?.filter((r) => r.status !== "finished") ?? [];
@@ -56,6 +57,11 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    if (!mode) {
+      setMissing(true);
+      focusModes(e.currentTarget as HTMLElement);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -80,6 +86,14 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
 
       <form className="card stack" onSubmit={create}>
         <h2>새 방 만들기</h2>
+        <ModePicker
+          value={mode}
+          missing={missing}
+          onChange={(m) => {
+            setMode(m);
+            setMissing(false);
+          }}
+        />
         <label className="stack-label" htmlFor="new-room-name">
           방 이름
         </label>
@@ -95,9 +109,8 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
             aria-invalid={!!error}
           />
         </div>
-        <ModePicker value={mode} onChange={setMode} />
         {error && <p className="error">{error}</p>}
-        <button className="primary" disabled={busy}>
+        <button className={mode ? "primary" : ""} disabled={busy}>
           만들기
         </button>
       </form>

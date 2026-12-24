@@ -22,7 +22,7 @@ import {
 } from "./playlists";
 import { ensureSchema } from "./schema";
 import { rankTheme, rateSong, savePrompts, startTheme, stepTheme, ThemeError, themeView, type RatingRow } from "./theme";
-import { cleanPrompts, drawPrompts, type ThemePhase } from "../shared/theme";
+import { THEME_NAME, cleanPrompts, drawPrompts, type ThemePhase } from "../shared/theme";
 import { sameTitle } from "../shared/title";
 
 export interface Env extends PlaylistEnv {
@@ -255,7 +255,7 @@ const limitMessage = (room: RoomRow) => (isTheme(room) ? "이번 주제에는 �
 const roundSql = (room: RoomRow) => (isTheme(room) ? ` AND round = ${Number(room.theme_round)}` : "");
 
 function requireMode(room: RoomRow, mode: RoomMode): void {
-  if ((room.mode ?? "tournament") !== mode) throw new HttpError(409, mode === "theme" ? "주제 음감회 방에서만 할 수 있어요." : "토너먼트 방에서만 할 수 있어요.");
+  if ((room.mode ?? "tournament") !== mode) throw new HttpError(409, mode === "theme" ? `${THEME_NAME} 방에서만 할 수 있어요.` : "토너먼트 방에서만 할 수 있어요.");
 }
 
 function cleanName(value: unknown): string {

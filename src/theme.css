@@ -12,6 +12,7 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .mode-text { display: flex; flex-direction: column; gap: 0.1rem; }
 .mode-name { font-weight: 700; }
 .mode-note { font-weight: 400; color: var(--muted); }
+.modes.missing label.mode { box-shadow: inset 0 0 0 1px var(--danger, #f3727f); }
 .modes legend .muted { font-weight: 400; margin-left: 0.35rem; }
 
 .steps.three { grid-template-columns: repeat(3, 1fr); }

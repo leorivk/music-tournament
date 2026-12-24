@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { THEME_SHORT } from "../shared/theme";
 import type { RoomMode, RoomStatus, RoomSummary } from "../shared/types";
 import { api, tokens } from "./api";
 import { navigate } from "./router";
@@ -7,7 +8,7 @@ import { navigate } from "./router";
 
 const STATUS_LABEL: Record<RoomMode, Record<RoomStatus, string>> = {
   tournament: { collecting: "곡 모으는 중", revealed: "곡 공개", playing: "토너먼트 중", finished: "끝남" },
-  theme: { collecting: "모이는 중", revealed: "모이는 중", playing: "음감회 중", finished: "끝남" },
+  theme: { collecting: "모이는 중", revealed: "모이는 중", playing: `${THEME_SHORT} 중`, finished: "끝남" },
 };
 export const statusLabel = (r: { mode?: RoomMode; status: RoomStatus }) => STATUS_LABEL[r.mode ?? "tournament"][r.status];
 
