@@ -679,7 +679,7 @@ interface Next {
 }
 
 /** 뒤로 가는 버튼에도 어디로 가는지 적는다 */
-export const backLabel = (t: ThemeView) => (t.phase === "pick" ? "앞 주제 결과" : t.phase === "listen" ? (t.pos === 0 ? "곡 다시 받기" : "이전 곡") : "마지막 곡");
+export const backLabel = (t: ThemeView) => (t.phase === "pick" ? "앞 주제 결과" : t.phase === "listen" ? (t.pos === 0 ? "곡 다시 받기" : "이전 곡") : "마지막 곡으로");
 
 /** 지금 단계에서 앞으로 넘기는 버튼의 이름, 넘겨도 좋은 때인지, 왜 그런지 한 줄 */
 export function nextStep(state: RoomState, opened = true, left = state.theme!.screen?.song?.left ?? null): Next {
