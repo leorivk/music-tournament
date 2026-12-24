@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "music-tournament",
-  "main": "worker/index.ts",
+  "main": "worker/preview.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",

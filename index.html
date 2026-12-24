@@ -12,6 +12,7 @@
     <script>
       // 자바스크립트 묶음을 받는 동안 방 목록과 방 상태를 미리 불러 둔다 (src/rooms.ts의 takePreloaded가 받아 쓴다)
       (function () {
+        return; // 미리보기: 서버로 요청을 보내지 않는다
         try {
           var path = location.pathname;
           if (/^\/(admin|h\/|tv\/)/.test(path)) return;

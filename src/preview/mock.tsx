@@ -1,0 +1,211 @@
+// 미리보기 브랜치 전용. main에 합치지 않는다.
+// 서버와 DB 없이, 이 브라우저 안에서만 가짜 사람 다섯 명과 음감회를 한다. /api 요청은 하나도 밖으로 나가지 않는다.
+import type { RoomState, Song } from "../../shared/types";
+import { cleanPrompts, drawPrompts, stepKey, type ThemePhase } from "../../shared/theme";
+import { parseLink } from "../../worker/links";
+import { themeView, type RatingRow, type ThemeRoom } from "../../worker/theme";
+
+const CODE = "DEMO";
+const KEY = "mt:preview";
+const BOTS = ["지우", "민서", "도윤", "하린", "서준"];
+const SONGS: [string, string, string][] = [
+  ["BzYnNdJhZQw", "밤편지", "아이유"],
+  ["hLQl3WQQoQ0", "Someone Like You", "Adele"],
+  ["yKNxeF4KMsY", "Yellow", "Coldplay"],
+  ["09R8_2nJtjg", "Sugar", "Maroon 5"],
+  ["fJ9rUzIMcZQ", "Bohemian Rhapsody", "Queen"],
+  ["450p7goxZqg", "All of Me", "John Legend"],
+  ["RB-RcX5DS5A", "The Scientist", "Coldplay"],
+  ["lp-EO5I60KA", "Thinking Out Loud", "Ed Sheeran"],
+  ["OPf0YbXqDm0", "Uptown Funk", "Mark Ronson"],
+  ["dvgZkm1xWPE", "Viva la Vida", "Coldplay"],
+  ["hT_nvWreIhg", "Counting Stars", "OneRepublic"],
+  ["YQHsXMglC9A", "Hello", "Adele"],
+  ["JGwWNGJdvx8", "Shape of You", "Ed Sheeran"],
+  ["RgKAFK5djSk", "See You Again", "Wiz Khalifa"],
+  ["gdZLi9oWNZg", "Dynamite", "BTS"],
+];
+
+type Entry = { id: string; participant_id: string; round: number; play_order: number | null; song: Song };
+interface Db {
+  title: string;
+  clip: number;
+  room: ThemeRoom;
+  entries: Entry[];
+  ratings: RatingRow[];
+  joined: number;
+  since: number;
+}
+
+const fresh = (): Db => ({
+  title: "12월 음감회",
+  clip: 60,
+  room: { id: CODE, status: "collecting", theme_prompts: JSON.stringify(["첫눈 오는 밤, 혼자 걷는 길에 트는 곡", "열일곱 살의 나를 한 번에 불러오는 곡", "나를 소개하는 단 한 곡"]), theme_round: 0, theme_phase: "pick", theme_pos: 0 },
+  entries: [],
+  ratings: [],
+  joined: 0,
+  since: Date.now(),
+});
+const read = (): Db => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "") as Db;
+  } catch {
+    return fresh();
+  }
+};
+const people = (db: Db) => [{ id: "me", nickname: "나" }, ...BOTS.slice(0, db.joined).map((b) => ({ id: b, nickname: b }))];
+const song = (id: string, title: string, artist: string | null): Song => ({ id, platform: "youtube", externalId: id, title, artist, thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, startSeconds: 0, durationSeconds: null });
+const inRound = (db: Db) => db.entries.filter((e) => e.round === db.room.theme_round).sort((a, b) => (a.play_order ?? 0) - (b.play_order ?? 0));
+
+/** 시간이 지난 만큼 가짜 사람들이 들어오고, 곡을 내고, 점수를 매긴다 */
+function tick(db: Db) {
+  const gone = Date.now() - db.since;
+  const { room } = db;
+  if (room.status === "collecting") db.joined = Math.max(db.joined, Math.min(BOTS.length, Math.floor(gone / 1500)));
+  if (room.status !== "playing") return;
+  if (room.theme_phase === "pick")
+    BOTS.forEach((b, i) => {
+      if (gone < 3000 + i * 2500 || inRound(db).some((e) => e.participant_id === b)) return;
+      const [id, title, artist] = SONGS[(room.theme_round * BOTS.length + i) % SONGS.length];
+      if (!db.entries.some((e) => e.id === id)) db.entries.push({ id, participant_id: b, round: room.theme_round, play_order: null, song: song(id, title, artist) });
+    });
+  if (room.theme_phase === "listen") {
+    const e = inRound(db)[room.theme_pos];
+    BOTS.forEach((b, i) => {
+      if (!e || gone < 5000 + i * 2600 || e.participant_id === b || db.ratings.some((r) => r.entry_id === e.id && r.participant_id === b)) return;
+      db.ratings.push({ entry_id: e.id, participant_id: b, score: 2 + ((e.id.charCodeAt(1) * 7 + e.id.charCodeAt(3) + i * 3) % 4) });
+    });
+  }
+}
+
+function state(db: Db): RoomState {
+  const { room } = db;
+  const now = room.status === "playing" ? inRound(db) : [];
+  const all = people(db);
+  return {
+    room: { code: CODE, title: db.title, mode: "theme", perPerson: 1, maxSize: 16, clipSeconds: db.clip, showSubmitters: false, status: room.status as RoomState["room"]["status"], participantCount: all.length, entryCount: db.entries.length },
+    isHost: true,
+    isOwner: true,
+    canDelete: false,
+    me: { nickname: "나", entries: now.filter((e) => e.participant_id === "me").map((e) => e.song) },
+    participants: all.map((p) => ({ id: p.id, nickname: p.nickname, realName: null, count: now.filter((e) => e.participant_id === p.id).length, role: p.id === "me" ? "creator" : null })),
+    hosts: [{ id: "u-me", nickname: "나", creator: true, joined: true }],
+    songs: null,
+    bracket: null,
+    theme: themeView(room, db.entries, all, db.ratings, "me", true, (e) => e.song),
+    canReopen: false,
+    playlists: [],
+    playlistOptions: null,
+  };
+}
+
+function step(db: Db, to: string, at: string): string | null {
+  const r = db.room;
+  if (at !== stepKey(r.theme_round, r.theme_phase, r.theme_pos)) return "그사이 넘어갔어요.";
+  const go = (round: number, phase: ThemePhase, pos = 0, status = "playing") => Object.assign(r, { theme_round: round, theme_phase: phase, theme_pos: pos, status });
+  const n = inRound(db).length;
+  const rounds = (JSON.parse(r.theme_prompts ?? "[]") as string[]).length;
+  if (to === "finish") go(r.theme_round, r.theme_phase, 0, "finished");
+  else if (to === "back") {
+    if (r.status === "finished") go(r.theme_round, r.theme_phase);
+    else if (r.theme_phase === "result") go(r.theme_round, "listen", n - 1);
+    else if (r.theme_phase === "listen") r.theme_pos > 0 ? go(r.theme_round, "listen", r.theme_pos - 1) : go(r.theme_round, "pick");
+    else if (r.theme_round > 0) go(r.theme_round - 1, "result");
+  } else if (r.theme_phase === "pick") {
+    if (n < 2) return "두 곡 이상 모여야 듣기 시작할 수 있어요.";
+    for (const e of inRound(db)) e.play_order ??= Math.floor(Math.random() * 1e9);
+    go(r.theme_round, "listen");
+  } else if (r.theme_phase === "listen") r.theme_pos + 1 < n ? go(r.theme_round, "listen", r.theme_pos + 1) : go(r.theme_round, "result");
+  else r.theme_round + 1 < rounds ? go(r.theme_round + 1, "pick") : go(r.theme_round, "result", 0, "finished");
+  db.since = Date.now();
+  return null;
+}
+
+function handle(method: string, path: string, body: any): [number, unknown] {
+  const db = read();
+  tick(db);
+  const done = (status = 200, data?: unknown): [number, unknown] => {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    return [status, data ?? state(db)];
+  };
+  const no = (message: string): [number, unknown] => [409, { error: message }];
+  if (path === "/rooms" && method === "GET")
+    return done(200, [{ code: CODE, title: db.title, mode: "theme", status: db.room.status, hostName: "나", participantCount: people(db).length, entryCount: db.entries.length, joined: true, isHost: true, cohost: false, createdAt: 0, cover: null }]);
+  if (path === "/rooms") {
+    if (body.mode !== "theme") return no("미리보기에서는 '주제 음감회'만 해 볼 수 있어요.");
+    Object.assign(db, fresh(), { title: String(body.title || "12월 음감회") });
+    db.room.theme_prompts = JSON.stringify(drawPrompts(3));
+    return done(201, { code: CODE, hostToken: "preview" });
+  }
+  const [, , code, action, id] = path.split("/");
+  if (code !== CODE) return [404, { error: "미리보기에는 DEMO 방만 있어요." }];
+  if (action === "state") return done();
+  if (action === "start") {
+    if (people(db).length < 2) return no("두 명 이상 들어와야 시작할 수 있어요.");
+    db.room.status = "playing";
+    db.since = Date.now();
+    return done();
+  }
+  if (action === "step") {
+    const err = step(db, body.step, body.at);
+    return err ? no(err) : done();
+  }
+  if (action === "rate") {
+    db.ratings = db.ratings.filter((r) => !(r.entry_id === body.entryId && r.participant_id === "me"));
+    db.ratings.push({ entry_id: body.entryId, participant_id: "me", score: body.score });
+    return done();
+  }
+  if (action === "preview" || (action === "entries" && method === "POST")) {
+    const link = parseLink(String(body.url ?? ""));
+    if (link.kind === "error") return [400, { error: link.message }];
+    if (link.kind !== "youtube") return no("미리보기에서는 유튜브 링크만 넣을 수 있어요.");
+    if (db.entries.some((e) => e.id === link.id)) return no("이미 이 방에 있는 곡이에요. 다른 곡을 골라 주세요.");
+    const known = SONGS.find((s) => s[0] === link.id);
+    const s = song(link.id, known?.[1] ?? "내가 붙여 넣은 곡", known?.[2] ?? null);
+    s.startSeconds = Number(body.startSeconds ?? link.start) || 0;
+    if (action === "preview") return [200, { ...s, needsConfirm: null, warnings: [] }];
+    db.entries.push({ id: link.id, participant_id: "me", round: db.room.theme_round, play_order: null, song: s });
+    return done(201);
+  }
+  if (action === "entries") {
+    db.entries = db.entries.filter((e) => e.id !== id);
+    return done();
+  }
+  if (!action && method === "PATCH") {
+    if (body.clipSeconds !== undefined) db.clip = Number(body.clipSeconds);
+    if (body.prompts) db.room.theme_prompts = JSON.stringify(cleanPrompts(body.prompts));
+    return done();
+  }
+  return no("미리보기에서는 안 되는 버튼이에요.");
+}
+
+const realFetch = window.fetch.bind(window);
+window.fetch = async (input, init) => {
+  const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.origin);
+  if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return realFetch(input, init);
+  const [status, data] = handle(init?.method ?? "GET", url.pathname.slice(4), init?.body ? JSON.parse(String(init.body)) : {});
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+};
+localStorage.setItem("mt:user", JSON.stringify({ token: "preview", realName: "미리보기", nickname: "나" }));
+localStorage.setItem(`mt:host:${CODE}`, "preview");
+
+export function PreviewBar() {
+  const link = { color: "#000", textDecoration: "underline", padding: "4px 0" };
+  return (
+    <div style={{ position: "fixed", left: 8, bottom: location.pathname.startsWith("/tv") ? 8 : "auto", top: location.pathname.startsWith("/tv") ? "auto" : 4, zIndex: 50, display: "flex", gap: 12, alignItems: "center", background: "#ffa42b", color: "#000", borderRadius: 999, padding: "0 12px", fontSize: 12, fontWeight: 700, opacity: 0.9 }}>
+      미리보기
+      <a style={link} href={`/r/${CODE}`}>폰</a>
+      <a style={link} href={`/tv/${CODE}`}>큰 화면</a>
+      <a
+        style={link}
+        href={`/r/${CODE}`}
+        onClick={() => {
+          localStorage.setItem(KEY, JSON.stringify(fresh()));
+          sessionStorage.clear();
+        }}
+      >
+        처음부터
+      </a>
+    </div>
+  );
+}
