@@ -61,7 +61,7 @@ function readStateCache(code: string): RoomState | null {
     return null;
   }
 }
-function writeStateCache(code: string, s: RoomState) {
+export function writeStateCache(code: string, s: RoomState) {
   if (isDeleted(code)) return;
   try {
     sessionStorage.setItem(stateKey(code), JSON.stringify(s));
@@ -689,10 +689,23 @@ function MySongs({ state, act, code, flash, onAdded }: { state: RoomState; act: 
   );
 }
 
-export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: RoomState) => void; flash: (m: string) => void }) {
+/** replace를 주면 새로 내는 대신 그 곡을 바꾼다. 새 곡을 낼 때까지 원래 곡은 그대로 있다 */
+/** 유튜브에서 찾아보는 버튼. 돌아와서 바로 붙여 넣게 onGo에서 칸을 비운다 */
+function FindOnYouTube({ words, onGo }: { words: string; onGo: () => void }) {
+  return (
+    <a className="button primary find" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`} target="_blank" rel="noreferrer" onClick={() => window.setTimeout(onGo, 0)}>
+      유튜브에서 ‘{words}’ 찾기
+    </a>
+  );
+}
+
+/** theme: 주제 선곡에서는 제목만 적은 사람을 유튜브로 보내 주고, '큰 화면'이라고 부른다 */
+export function AddSong({ code, onAdded, flash, replace, theme }: { code: string; onAdded: (s: RoomState) => void; flash: (m: string) => void; replace?: string; theme?: boolean }) {
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState<LinkPreview | null>(null);
   const [error, setError] = useState("");
+  // 링크가 아니라 제목을 적었을 때, 그 제목
+  const [words, setWords] = useState("");
   const [loading, setLoading] = useState(false);
   // 유튜브 영상이 이 브라우저에서 실제로 재생되는지 미리 틀어 본 결과
   const [playCheck, setPlayCheck] = useState<"idle" | "checking" | "ok" | "blocked">("idle");
@@ -708,6 +721,7 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
   useEffect(() => {
     setPreview(null);
     setError("");
+    setWords("");
     setConfirmed(false);
     setOverride(false);
     setPlayCheck("idle");
@@ -715,9 +729,10 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
     if (!v) return;
     let cancelled = false;
     const t = window.setTimeout(async () => {
+      if (theme && !/https?:|spotify:|\.(com|be|link)\b/i.test(v)) return setWords(v);
       setLoading(true);
       try {
-        const p = await api<LinkPreview>(`/rooms/${code}/preview`, { body: { url: v }, part: code });
+        const p = await api<LinkPreview>(`/rooms/${code}/preview`, { body: { url: v, replace }, part: code });
         if (cancelled) return;
         setPreview(p);
         setStartText(p.startSeconds ? fmtTime(p.startSeconds) : "");
@@ -727,7 +742,7 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
           if (cancelled) return;
           if (problem) {
             setPlayCheck("blocked");
-            setError(`${problem} 진행 화면에서 안 나올 수 있으니 다른 업로드 링크를 넣어 주세요.`);
+            setError(theme ? "이 영상은 큰 화면에서 안 나올 수 있어요. 같은 곡의 다른 영상 링크를 넣어 주세요." : `${problem} 진행 화면에서 안 나올 수 있으니 다른 업로드 링크를 넣어 주세요.`);
           } else setPlayCheck("ok");
         }
       } catch (err) {
@@ -740,7 +755,7 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [url, code]);
+  }, [url, code, replace, theme]);
 
   // 시작 시간: 비워 두면 처음부터. 분:초(1:30)나 초(90)만 받고, 곡 길이보다 길면 안 된다.
   const startSeconds = showStart ? parseTimeInput(startText) : (preview?.startSeconds ?? 0);
@@ -760,16 +775,18 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
     setBusy(true);
     try {
       const next = await api<RoomState>(`/rooms/${code}/entries`, {
-        body: { url: url.trim(), startSeconds: preview.platform === "youtube" ? start : 0, confirmed },
+        body: { url: url.trim(), startSeconds: preview.platform === "youtube" ? start : 0, confirmed, replace },
         part: code,
         room: code,
       });
       setUrl("");
       setShowStart(false);
-      flash("곡을 냈어요");
+      flash(replace ? "곡을 바꿨어요" : "곡을 냈어요");
       if (next && typeof next === "object" && "room" in next) onAdded(next);
     } catch (err) {
       setError((err as Error).message);
+      // 듣기가 시작되면 이 칸이 곧 사라지므로, 원래 곡이 남았다는 말은 알림으로도 보여 준다
+      if (replace) flash((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -785,7 +802,7 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
       <input
         value={url}
         onChange={(e) => setUrl(e.target.value)}
-        placeholder="유튜브나 스포티파이 링크를 붙여 넣어 주세요"
+        placeholder={theme ? "여기에 링크 붙여 넣기" : "유튜브나 스포티파이 링크를 붙여 넣어 주세요"}
         inputMode="url"
         autoComplete="off"
         aria-invalid={!!error}
@@ -796,10 +813,17 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
           {error}
         </p>
       )}
+      {words && (
+        <>
+          <p className="under-input">제목으로는 못 내요. 유튜브에서 곡을 찾아 링크를 복사해 와 주세요.</p>
+          <FindOnYouTube words={words} onGo={() => setUrl("")} />
+        </>
+      )}
+      {playCheck === "blocked" && theme && preview && !override && <FindOnYouTube words={[preview.artist, preview.title].filter(Boolean).join(" ")} onGo={() => setUrl("")} />}
       {playCheck === "blocked" && (
         <label className="switch small override">
           <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
-          <span>다른 기기에서는 잘 나와요. 그래도 이 링크로 낼게요</span>
+          <span>{theme ? "그래도 이 링크로 낼게요" : "다른 기기에서는 잘 나와요. 그래도 이 링크로 낼게요"}</span>
         </label>
       )}
       {loading && <p className="muted small">{playCheck === "checking" ? "이 영상이 재생되는지 확인하는 중…" : "곡 정보를 불러오는 중…"}</p>}
@@ -855,7 +879,7 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
             disabled={busy || blocked || !!startError || playCheck === "checking" || (!!preview.needsConfirm && !confirmed)}
             onClick={add}
           >
-            {playCheck === "checking" ? "재생 확인 중…" : "이 곡 내기"}
+            {playCheck === "checking" ? "재생 확인 중…" : replace ? "이 곡으로 바꾸기" : "이 곡 내기"}
           </button>
         </div>
       )}

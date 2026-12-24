@@ -21,13 +21,14 @@ export function Prompt({ text, className = "" }: { text: string; className?: str
 }
 
 /** 곡을 낸 사람은 체크가 붙는다. 무슨 곡인지는 여기서도 안 보인다 */
-export function Pickers({ people }: { people: Participant[] }) {
+export function Pickers({ people, me }: { people: Participant[]; me?: string }) {
   return (
     <ul className="pickers">
       {people.map((p) => (
         <li key={p.nickname} className={p.count ? "in" : ""}>
           <span className="tick" aria-hidden />
           {p.nickname}
+          {p.nickname === me && <span className="me-tag">나</span>}
           <span className="sr-only">{p.count ? " 곡을 냈어요" : " 고르는 중"}</span>
         </li>
       ))}
@@ -45,7 +46,7 @@ export function RatedDots({ rated, raters }: { rated: number; raters: number }) 
           <span key={i} className={i < rated ? "on" : ""} />
         ))}
       </span>
-      <span>{all ? "모두 점수를 매겼어요" : `${raters}명 중 ${rated}명이 점수를 매겼어요`}</span>
+      <span>{all ? "모두 점수를 매겼어요" : `낸 사람 빼고 ${raters}명 중 ${rated}명이 매겼어요`}</span>
     </div>
   );
 }
@@ -107,6 +108,7 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
                 </span>
                 <span className="rr-who">
                   {s.submitter}
+                  {s.mine && <span className="me-tag">나</span>}
                   {s.winner && <span className="rr-win">+1승</span>}
                 </span>
                 <span className="rr-score">

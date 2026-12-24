@@ -61,11 +61,14 @@ const ALTERS = [
   `CREATE TABLE IF NOT EXISTS theme_ratings (room_id TEXT NOT NULL, entry_id TEXT NOT NULL, participant_id TEXT NOT NULL,
     score INTEGER NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (entry_id, participant_id))`,
   "CREATE INDEX IF NOT EXISTS idx_theme_ratings_room ON theme_ratings(room_id)",
+  // 큰 화면이 마지막으로 소식을 보낸 때와 그 내용(JSON)
+  "ALTER TABLE rooms ADD COLUMN screen_at INTEGER",
+  "ALTER TABLE rooms ADD COLUMN screen_state TEXT",
 ];
 
 // 표를 고칠 때마다 올린다. DB에 적힌 번호가 같으면 위 문장들을 다시 돌리지 않는다
 // (워커가 새로 뜰 때마다 DB를 스무 번 가까이 오가던 것을 한 번으로 줄인다).
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 let ready: Promise<void> | null = null;
 

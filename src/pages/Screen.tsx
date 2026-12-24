@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { THEME_NAME } from "../../shared/theme";
+import { THEME_NAME, type ScreenSong } from "../../shared/theme";
 import type { RoomState } from "../../shared/types";
 import { api, ApiError, fmtTime, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
@@ -11,10 +11,42 @@ import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
 import { Link } from "../router";
 import { fillThumb } from "../thumb";
 import { Confetti, tidyState } from "./Room";
-import { nextStep } from "./Theme";
+import { nextStep, RULE } from "./Theme";
 
 // 주제 선곡의 큰 화면. TV나 노트북에서 /tv/코드 를 열어 두면 여기서 곡이 나온다.
 // 로그인이 필요 없고, 진행은 호스트의 폰에서 한다(호스트가 연 기기라면 여기서도 넘길 수 있다).
+
+const BEAT_MS = 15_000;
+
+/**
+ * 이 화면이 켜져 있고 지금 곡이 어디까지 나왔는지를 서버에 알린다. 호스트의 폰이 그걸 보고 언제 넘기면 되는지 말해 준다.
+ * 바뀔 때마다 보내고, 그대로여도 15초마다 보낸다. 닫으면 닫았다고 보낸다.
+ */
+function useReport(code: string, on: boolean, at: string | undefined) {
+  const song = useRef<ScreenSong | null>(null);
+  const [kind, setKind] = useState("");
+  const tell = useCallback((next: ScreenSong | null) => {
+    song.current = next;
+    setKind(next ? `${next.playing}:${next.ended}:${next.problem}` : "");
+  }, []);
+  useEffect(() => {
+    if (!on || !at) return;
+    const send = (alive: boolean) =>
+      fetch(`/api/rooms/${code}/screen`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(alive ? { on: true, at, song: song.current } : { on: false }), keepalive: true }).catch(() => {});
+    // 곡이 막 바뀌어 불러오는 동안을 '멈췄다'고 알리지 않게 조금 기다린다
+    const loading = song.current && !song.current.playing && !song.current.ended && !song.current.problem;
+    const first = window.setTimeout(() => send(true), loading ? 4000 : 0);
+    const beat = window.setInterval(() => send(true), BEAT_MS);
+    const bye = () => void send(false);
+    window.addEventListener("pagehide", bye);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(beat);
+      window.removeEventListener("pagehide", bye);
+    };
+  }, [code, on, at, kind]);
+  return tell;
+}
 
 export default function Screen({ code }: { code: string }) {
   const [state, setState] = useState<RoomState | null>(null);
@@ -65,6 +97,7 @@ export default function Screen({ code }: { code: string }) {
 
   const t = state?.theme;
   const revealing = useJustRevealed(t);
+  const tell = useReport(code, on && state?.room.status !== "finished", t?.at);
   const wasPlaying = useRef(false);
   const status = state?.room.status;
   const [celebrate, setCelebrate] = useState(false);
@@ -118,7 +151,7 @@ export default function Screen({ code }: { code: string }) {
         ) : t.phase === "pick" ? (
           <Pick state={state} />
         ) : t.phase === "listen" ? (
-          <Listen state={state} />
+          <Listen state={state} tell={tell} />
         ) : (
           <Result state={state} revealing={revealing} />
         )}
@@ -175,7 +208,7 @@ function Pick({ state }: { state: RoomState }) {
       <Prompt text={t.prompt ?? ""} className={`tv-prompt${Array.from(t.prompt ?? "").length > 26 ? " long" : ""}`} />
       <div className="tv-pick-foot">
         <div>
-          <p className="tv-do">{left > 0 ? "폰에서 이 주제에 어울리는 곡을 하나 내 주세요" : "모두 냈어요. 곧 듣기 시작해요"}</p>
+          <p className="tv-do">{left > 0 ? "폰에서 이 주제에 어울리는 곡을 하나 내 주세요" : "모두 냈어요. 호스트가 듣기를 시작해 주세요"}</p>
           <Pickers people={state.participants} />
         </div>
         <LineFigure name="turntable" className="tv-figure small" fallback={null} />
@@ -187,7 +220,7 @@ function Pick({ state }: { state: RoomState }) {
 const originalLink = (s: { platform: string; externalId: string; startSeconds: number }) =>
   s.platform === "youtube" ? `https://www.youtube.com/watch?v=${s.externalId}&t=${s.startSeconds}s` : `https://open.spotify.com/track/${s.externalId}`;
 
-function Listen({ state }: { state: RoomState }) {
+function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | null) => void }) {
   const t = state.theme!;
   const song = t.songs[t.pos];
   const clip = state.room.clipSeconds;
@@ -210,16 +243,24 @@ function Listen({ state }: { state: RoomState }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  if (!song) return null;
-  const whole = Math.max(0, (info.durationSeconds ?? song.durationSeconds ?? 0) - (song.platform === "youtube" ? song.startSeconds : 0));
+  const whole = !song ? 0 : Math.max(0, (info.durationSeconds ?? song.durationSeconds ?? 0) - (song.platform === "youtube" ? song.startSeconds : 0));
   const total = clip > 0 ? (whole > 0 ? Math.min(clip, whole) : clip) : whole;
   const elapsed = total > 0 ? Math.min(info.elapsedSeconds ?? 0, total) : (info.elapsedSeconds ?? 0);
+  useEffect(() => {
+    tell({ playing: info.playing, left: total > 0 ? Math.max(0, total - elapsed) : null, ended, problem: !!info.error });
+  }, [tell, info.playing, info.error, ended, total, elapsed]);
+  useEffect(() => () => tell(null), [tell]);
+  if (!song) return null;
   return (
     <div className="tv-listen">
       {song.thumbnail && <div className="tv-glow" style={{ backgroundImage: `url("${fillThumb(song.thumbnail)}")` }} aria-hidden />}
-      <p className="tv-eyebrow">
-        {t.prompt}
-      </p>
+      <div className="tv-listen-head">
+        <p className="tv-eyebrow">{t.prompt}</p>
+        <div className="tv-late">
+          <p className="tv-lead">늦게 온 사람</p>
+          <Qr text={inviteLink(state.room.code)} label="참가 QR 코드" />
+        </div>
+      </div>
       <div className="tv-now">
         <div className={`player-frame ${song.platform}`}>
           {song.platform === "spotify" && song.thumbnail && <img className="sp-art" src={fillThumb(song.thumbnail)} alt="" />}
@@ -302,15 +343,18 @@ function Final({ state, celebrate }: { state: RoomState; celebrate: boolean }) {
         <p className="tv-eyebrow">{winners.length > 1 ? "오늘의 공동 우승" : "오늘의 우승"}</p>
         <h1 className={`tv-winner${winners.length > 2 ? " several" : ""}`}>{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</h1>
         <Standings rows={t.standings} />
+        <p className="tv-lead tv-rule">{RULE}</p>
       </div>
       {best.length > 0 && (
         <div className="tv-best">
+          <p className="tv-best-head">
+            가장 높은 점수를 받은 곡 · {best.map((s) => s.submitter).join(", ")} 님
+          </p>
           {best[0].thumbnail && <img src={fillThumb(best[0].thumbnail)} alt="" />}
-          <p className="tv-count">오늘 가장 높은 점수를 받은 곡{best.length > 1 && ` ${best.length}개`}</p>
           <p className="tv-best-title">{best.map((s) => s.title).join(", ")}</p>
           <p className="tv-artist">
             {best.length === 1 && best[0].artist && `${best[0].artist} · `}
-            {best.map((s) => s.submitter).join(", ")} 님 · 평균 {fmtScore(best[0].average)}점
+            평균 {fmtScore(best[0].average)}점
           </p>
         </div>
       )}
