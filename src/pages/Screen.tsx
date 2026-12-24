@@ -157,6 +157,9 @@ function Pick({ state }: { state: RoomState }) {
   );
 }
 
+const originalLink = (s: { platform: string; externalId: string; startSeconds: number }) =>
+  s.platform === "youtube" ? `https://www.youtube.com/watch?v=${s.externalId}&t=${s.startSeconds}s` : `https://open.spotify.com/track/${s.externalId}`;
+
 function Listen({ state }: { state: RoomState }) {
   const t = state.theme!;
   const song = t.songs[t.pos];
@@ -167,7 +170,7 @@ function Listen({ state }: { state: RoomState }) {
   const [started, setStarted] = useState(false);
   const onInfo = (i: PlayerInfo) => {
     setInfo((p) => ({ ...p, ...i }));
-    if (i.playing || i.error) setStarted(true);
+    if (i.playing) setStarted(true);
     if (i.ended) setEnded(true);
     else if (i.playing) setEnded(false);
   };
@@ -197,7 +200,7 @@ function Listen({ state }: { state: RoomState }) {
             <SongPlayer ref={player} song={song} clipSeconds={clip} bare autoPlay height={song.platform === "spotify" ? 80 : undefined} onInfo={onInfo} />
           </div>
           {/* 영상이 나오기 전까지는 검은 화면 대신 표지를 보여 준다 */}
-          {song.platform === "youtube" && song.thumbnail && <img className={`tv-cover${started ? " gone" : ""}`} src={fillThumb(song.thumbnail)} alt="" />}
+          {song.platform === "youtube" && song.thumbnail && <img className={`tv-cover${started && !info.error ? " gone" : ""}`} src={fillThumb(song.thumbnail)} alt="" />}
           {ended && song.platform === "youtube" && (
             <div className="ended-cover">
               <p>잘 들었어요</p>
@@ -212,7 +215,7 @@ function Listen({ state }: { state: RoomState }) {
           <h1 className="tv-song-title">{song.title}</h1>
           {song.artist && <p className="tv-artist">{song.artist}</p>}
           {info.error ? (
-            <p className="error">{info.error} 다음 곡으로 넘어가 주세요.</p>
+            <p className="error">{info.error}</p>
           ) : (
             <div className="clip-progress on">
               <div className="clip-track" role="progressbar" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(elapsed)} aria-label="들은 시간">
@@ -225,7 +228,14 @@ function Listen({ state }: { state: RoomState }) {
             </div>
           )}
           <div className="row tv-play">
-            <button onClick={() => player.current?.toggle()}>{info.playing ? "멈춤" : "재생"}</button>
+            {info.error ? (
+              // 여기서 못 트는 곡도 같이 들을 수는 있게 원래 자리로 보낸다
+              <a className="button" href={originalLink(song)} target="_blank" rel="noreferrer">
+                {song.platform === "youtube" ? "유튜브에서 틀기" : "스포티파이에서 틀기"}
+              </a>
+            ) : (
+              <button onClick={() => player.current?.toggle()}>{info.playing ? "멈춤" : "재생"}</button>
+            )}
           </div>
           <RatedDots rated={song.rated} raters={song.raters} />
         </div>
