@@ -1,8 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
+// 바탕 모양이 먼저, 화면마다의 모양(App이 불러오는 css)이 그 위에 온다
 import "./styles.css";
 import "./theme.css";
+import App from "./App";
 
 // 새 버전이 올라간 직후에는 예전 화면이 찾는 조각 파일이 없어서 빈 화면이 된다. 한 번 새로 불러온다
 window.addEventListener("vite:preloadError", () => {

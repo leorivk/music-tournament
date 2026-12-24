@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { THEME_NAME, type ScreenSong } from "../../shared/theme";
 import type { RoomState } from "../../shared/types";
 import { api, ApiError, fmtTime, inviteLink } from "../api";
+import { originalLink } from "../components/SongCard";
 import { LineFigure } from "../components/LineFigure";
+import { CannotOpen, SlowNote } from "../components/States";
+import { reported, useRetry } from "../net";
 import { Qr } from "../components/Qr";
 import { toggleFullscreen } from "../components/Stage";
 import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
@@ -55,8 +58,7 @@ export default function Screen({ code }: { code: string }) {
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const version = useRef(0);
-  // 잠깐 한 번 놓친 건 넘어가고, 계속 안 되면 화면이 멈춘 까닭을 알린다
-  const [misses, setMisses] = useState(0);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     const v = version.current;
@@ -64,13 +66,16 @@ export default function Screen({ code }: { code: string }) {
       const next = await api<RoomState>(`/rooms/${code}/state`, { room: code });
       if (v === version.current) setState(tidyState(next));
       setError("");
-      setMisses(0);
+      setFailed(false);
+      reported(true);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) setError(err.message);
-      else setMisses((n) => n + 1);
+      if (err instanceof ApiError && err.status === 404) return setError(err.message);
+      setFailed(true);
+      reported(false);
     }
   }, [code]);
 
+  useRetry(load);
   useEffect(() => {
     load();
     const t = window.setInterval(() => !document.hidden && load(), 1500);
@@ -117,11 +122,10 @@ export default function Screen({ code }: { code: string }) {
         </Link>
       </main>
     );
-  const lost = misses >= 3 && <p className="lost">연결이 끊겨서 다시 잇고 있어요</p>;
   if (!state || !t)
     return (
-      <main className="tv" aria-busy="true">
-        {lost}
+      <main className="tv tv-center" aria-busy={!failed}>
+        {failed ? <CannotOpen what="큰 화면을 열지 못했어요" /> : <SlowNote />}
       </main>
     );
 
@@ -157,7 +161,6 @@ export default function Screen({ code }: { code: string }) {
         )}
       </div>
       <Controls state={state} busy={busy} step={step} />
-      {lost}
     </main>
   );
 }
@@ -216,9 +219,6 @@ function Pick({ state }: { state: RoomState }) {
     </div>
   );
 }
-
-const originalLink = (s: { platform: string; externalId: string; startSeconds: number }) =>
-  s.platform === "youtube" ? `https://www.youtube.com/watch?v=${s.externalId}&t=${s.startSeconds}s` : `https://open.spotify.com/track/${s.externalId}`;
 
 function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | null) => void }) {
   const t = state.theme!;
@@ -296,8 +296,17 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
             </div>
           )}
           <div className="row tv-play">
-            {info.error ? (
-              // 여기서 못 트는 곡도 같이 들을 수는 있게 원래 자리로 보낸다
+            {info.error && info.reloadable ? (
+              <button
+                className="primary"
+                onClick={() => {
+                  setInfo({ playing: false });
+                  player.current?.reload();
+                }}
+              >
+                다시 불러오기
+              </button>
+            ) : info.error ? (
               <a className="button primary" href={originalLink(song)} target="_blank" rel="noreferrer">
                 {song.platform === "youtube" ? "유튜브에서 틀기" : "스포티파이에서 틀기"}
               </a>

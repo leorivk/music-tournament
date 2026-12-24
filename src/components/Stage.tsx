@@ -5,7 +5,7 @@ import type { Act } from "../pages/Room";
 import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
 import { Bracket } from "./Bracket";
 import { useWide } from "../useWide";
-import { PlatformBadge } from "./SongCard";
+import { originalLink, PlatformBadge } from "./SongCard";
 import { fmtTime } from "../api";
 import { ignoreShortcut } from "../keys";
 
@@ -34,7 +34,7 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
   const [progress, setProgress] = useState<Record<Side, Progress | null>>({ a: null, b: null });
   const [ended, setEnded] = useState<Record<Side, boolean>>({ a: false, b: false });
   const [heard, setHeard] = useState<Record<Side, boolean>>({ a: false, b: false });
-  const [playerError, setPlayerError] = useState<Record<Side, string>>({ a: "", b: "" });
+  const [playerError, setPlayerError] = useState<Record<Side, PlayerInfo | null>>({ a: null, b: null });
   const [picked, setPicked] = useState<Side | null>(null);
   const [showBracket, setShowBracket] = useState(false);
   const bracketRef = useRef<HTMLDivElement>(null);
@@ -50,7 +50,7 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
     setProgress({ a: null, b: null });
     setEnded({ a: false, b: false });
     setHeard({ a: false, b: false });
-    setPlayerError({ a: "", b: "" });
+    setPlayerError({ a: null, b: null });
     setPicked(null);
     setActive("a");
   }, [match?.id]);
@@ -130,7 +130,8 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
       setEnded((e) => ({ ...e, [side]: true }));
       setHeard((h) => ({ ...h, [side]: true }));
     }
-    if (info.error) setPlayerError((e) => ({ ...e, [side]: info.error! }));
+    if (info.error) setPlayerError((e) => ({ ...e, [side]: info }));
+    else if (info.playing) setPlayerError((e) => (e[side] ? { ...e, [side]: null } : e));
   }
 
   const bothHeard = heard.a && heard.b;
@@ -216,7 +217,20 @@ export function Stage({ state, act, busy, flash }: { state: RoomState; act: Act;
                   )}
                 </div>
                 <ClipProgress progress={progress[side]} playing={playing[side]} />
-                {playerError[side] && <p className="error small">{playerError[side]} 그냥 다른 쪽을 고르거나 넘어가 주세요.</p>}
+                {playerError[side] && (
+                  <p className="error small" role="alert">
+                    {playerError[side].error}{" "}
+                    {playerError[side].reloadable ? (
+                      <button className="link" onClick={() => (setPlayerError((e) => ({ ...e, [side]: null })), refs[side].current?.reload())}>
+                        다시 불러오기
+                      </button>
+                    ) : (
+                      <a className="text-link" href={originalLink(song)} target="_blank" rel="noreferrer">
+                        {song.platform === "youtube" ? "유튜브에서 듣기" : "스포티파이에서 듣기"}
+                      </a>
+                    )}
+                  </p>
+                )}
                 <div className="row contender-actions">
                   <button className="big grow" onClick={() => playSide(side, false)} aria-pressed={playing[side]}>
                     {playing[side] ? "멈춤" : `${sideName(side)} 듣기`}

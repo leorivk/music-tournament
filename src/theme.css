@@ -48,7 +48,6 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .fold summary .muted { font-weight: 400; }
 .text-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .next-note { color: var(--muted); padding: 0 0 0.75rem; }
-.lost { position: fixed; left: 50%; top: 1rem; transform: translateX(-50%); z-index: 20; padding: 0.6rem 1.1rem; border-radius: 9999px; background: var(--text); color: var(--bg); font-size: 0.875rem; font-weight: 700; white-space: nowrap; }
 .qr { display: block; border-radius: 6px; }
 
 .round-line { font-size: 0.875rem; font-weight: 700; color: var(--accent); }

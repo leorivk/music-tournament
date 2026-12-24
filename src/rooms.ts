@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { THEME_NAME } from "../shared/theme";
 import type { RoomMode, RoomStatus, RoomSummary } from "../shared/types";
 import { api, tokens } from "./api";
+import { reported, useRetry } from "./net";
 import { navigate } from "./router";
 
 // 방 목록은 방 목록 화면과 PC 사이드바가 같이 쓴다. 한 번만 불러와서 나눠 쓴다.
@@ -29,6 +30,9 @@ let rooms: RoomSummary[] | null = readCache();
 const deleted = new Set<string>();
 const listeners = new Set<(r: RoomSummary[] | null) => void>();
 let timer: number | undefined;
+let failed = false;
+/** 방 목록을 한 번도 못 받았고, 방금 부른 것도 안 됐다 */
+export const roomsFailed = () => failed && rooms === null;
 
 type Preloaded = { rooms?: Promise<RoomSummary[] | null>; state?: { code: string; p: Promise<unknown> } };
 /** index.html이 자바스크립트를 받는 동안 미리 보내 둔 요청 */
@@ -44,12 +48,17 @@ export async function refreshRooms() {
   try {
     const pre = takePreloaded("rooms");
     publish((pre && (await pre)) || (await api<RoomSummary[]>("/rooms")));
+    reported(true);
   } catch {
-    /* 다음에 다시 */
+    // 다음에 다시 부른다. 한 번도 못 받았으면 화면이 까닭과 다시 부르는 버튼을 보여 준다
+    failed = true;
+    listeners.forEach((f) => f(rooms));
+    reported(false);
   }
 }
 
 function publish(next: RoomSummary[]) {
+  failed = false;
   rooms = next.filter((r) => !deleted.has(r.code));
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(rooms));
@@ -66,14 +75,20 @@ export function cachedRoom(code: string): RoomSummary | undefined {
 
 export function useRooms(): RoomSummary[] | null {
   const [value, setValue] = useState(rooms);
+  const [, redraw] = useState(0);
+  useRetry(refreshRooms);
   useEffect(() => {
-    listeners.add(setValue);
+    const on = (r: RoomSummary[] | null) => {
+      setValue(r);
+      redraw((n) => n + 1);
+    };
+    listeners.add(on);
     if (listeners.size === 1) {
       refreshRooms();
       timer = window.setInterval(() => !document.hidden && refreshRooms(), 5000);
     }
     return () => {
-      listeners.delete(setValue);
+      listeners.delete(on);
       if (!listeners.size) window.clearInterval(timer);
     };
   }, []);

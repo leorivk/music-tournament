@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import type { RoomSummary } from "../../shared/types";
 import { fillThumb } from "../thumb";
-import { statusLabel, useRooms } from "../rooms";
+import { roomsFailed, statusLabel, useRooms } from "../rooms";
 import { Link, usePath } from "../router";
 import { useWide } from "../useWide";
 import { NewRoomDialog, openNewRoom } from "./NewRoomDialog";
@@ -57,7 +57,9 @@ function Sidebar() {
       </div>
       <div className="side-panel side-rooms">
         <div className="side-head">방 목록</div>
-        {rooms === null ? (
+        {roomsFailed() ? (
+          <p className="side-empty">아직 못 불러왔어요.</p>
+        ) : rooms === null ? (
           <div className="side-list" aria-busy="true" aria-label="방 목록을 불러오는 중">
             {[70, 55, 80, 45].map((w, i) => (
               <div key={i} className="side-room">

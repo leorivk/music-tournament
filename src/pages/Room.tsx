@@ -7,6 +7,8 @@ import { ignoreShortcut } from "../keys";
 import { Bracket } from "../components/Bracket";
 import { DeleteRoom } from "../components/DeleteRoom";
 import { LineFigure } from "../components/LineFigure";
+import { CannotOpen, Notice, SlowNote } from "../components/States";
+import { reported, useRetry } from "../net";
 import { ProfileBar } from "../components/ProfileBar";
 import { SongCard } from "../components/SongCard";
 import { Stage, toggleFullscreen } from "../components/Stage";
@@ -86,7 +88,7 @@ export default function Room({ code }: { code: string }) {
   const version = useRef(0);
   // 서버에서 받아 온 횟수. 처음 두 번(이 탭에 저장해 둔 화면과 새로 받은 화면)은 알림을 띄우지 않는다.
   const fetched = useRef(0);
-  const [misses, setMisses] = useState(0);
+  const [failed, setFailed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const wideScreen = useWide();
 
@@ -105,12 +107,16 @@ export default function Room({ code }: { code: string }) {
       fetched.current++;
       if (v === version.current) setState(next);
       setLoadError("");
-      setMisses(0);
+      setFailed(false);
+      reported(true);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 404) setLoadError(err.message);
-      else setMisses((n) => n + 1);
+      if (err instanceof ApiError && err.status === 404) return setLoadError(err.message);
+      setFailed(true);
+      reported(false);
     }
   }, [code, setState]);
+
+  useRetry(load);
 
   // 3초마다 새로 불러온다 (탭이 안 보일 땐 쉰다)
   useEffect(() => {
@@ -207,24 +213,27 @@ export default function Room({ code }: { code: string }) {
     window.setTimeout(() => document.getElementById("room-title")?.focus(), 60);
   }, [loaded, code]);
 
-  if (loadError) {
-    const message = (
-      <>
-        <h1>방을 찾지 못했어요</h1>
-        <p className="muted">{loadError}</p>
-        <Link className="button" href="/">
-          처음으로
-        </Link>
-      </>
-    );
+  if (loadError)
     return (
       <main className="page narrow">
-        <LineFigure name="query" className="missing-figure" fallback={message}>
-          <div className="missing-note">{message}</div>
-        </LineFigure>
+        <Notice
+          title="방을 찾지 못했어요"
+          action={
+            <Link className="button primary" href="/">
+              방 목록 보기
+            </Link>
+          }
+        >
+          지워진 방이거나 주소가 조금 달라요. 받은 링크를 다시 눌러 보세요.
+        </Notice>
       </main>
     );
-  }
+  if (!state && failed)
+    return (
+      <main className="page narrow">
+        <CannotOpen what="방을 열지 못했어요" />
+      </main>
+    );
   if (!state) return <RoomSkeleton code={code} wide={wideScreen} />;
 
   const { room, isHost, me } = state;
@@ -253,7 +262,6 @@ export default function Room({ code }: { code: string }) {
           </h1>
         </header>
         <ThemeRoom state={state} act={act} busy={busy} flash={flash} code={code} apply={apply} />
-        {misses >= 3 && <p className="lost">연결이 끊겨서 다시 잇고 있어요</p>}
         {toastSlot}
       </main>
     );
@@ -569,20 +577,24 @@ function Hosts({ state, act, busy, flash }: { state: RoomState; act: Act; busy: 
 function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: boolean; onAdd: (m: Member[]) => void; onClose: () => void }) {
   const [members, setMembers] = useState<Member[] | null>(null);
   const [error, setError] = useState("");
+  const [tries, setTries] = useState(0);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // 누른 버튼이 사라지므로 포커스를 이 칸으로 옮긴다
     box.current?.focus();
+  }, []);
+  useEffect(() => {
     let gone = false;
+    setError("");
     api<Member[]>(`/rooms/${code}/members`, { room: code })
       .then((m) => !gone && setMembers(m))
-      .catch((err) => !gone && setError((err as Error).message));
+      .catch(() => !gone && setError("회원 목록을 불러오지 못했어요."));
     return () => {
       gone = true;
     };
-  }, [code]);
+  }, [code, tries]);
 
   const candidates = useMemo(() => (members ?? []).filter((m) => !m.isHost), [members]);
   const q = query.trim().toLowerCase();
@@ -592,7 +604,14 @@ function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: bool
   return (
     <div className="member-picker" ref={box} tabIndex={-1} role="group" aria-label="호스트로 추가할 회원">
       <p className="hint">고른 사람이 이 방을 열면 진행 버튼이 보여요. 방에 참가하지 않았어도 돼요.</p>
-      {error && <p className="error">{error}</p>}
+      {error && (
+        <p className="error">
+          {error}{" "}
+          <button className="link" onClick={() => setTries((n) => n + 1)}>
+            다시 불러오기
+          </button>
+        </p>
+      )}
       {!members && !error && <p className="muted small">회원을 불러오는 중…</p>}
       {members && candidates.length === 0 && <p className="muted small">추가할 회원이 없어요. 모두 이미 호스트예요.</p>}
       {candidates.length > 8 && (
@@ -1345,6 +1364,7 @@ function RoomSkeleton({ code, wide }: { code: string; wide: boolean }) {
         <div className="band-body">
           <div className="skel skel-block" />
           <SkeletonRows count={4} />
+          <SlowNote />
         </div>
       </main>
     );
@@ -1356,6 +1376,7 @@ function RoomSkeleton({ code, wide }: { code: string; wide: boolean }) {
       <div className="skel skel-line" style={{ width: "100%", height: 6, marginTop: 14 }} />
       <div className="skel skel-block" />
       <div className="skel skel-block tall" />
+      <SlowNote />
     </main>
   );
 }

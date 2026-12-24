@@ -3,7 +3,8 @@ import type { RoomMode, RoomSummary } from "../../shared/types";
 import { LineFigure } from "../components/LineFigure";
 import { focusModes, ModePicker } from "../components/ModePicker";
 import { ProfileBar } from "../components/ProfileBar";
-import { clearHomeNotice, createRoom, homeNotice, statusLabel, useRooms } from "../rooms";
+import { clearHomeNotice, createRoom, homeNotice, roomsFailed, statusLabel, useRooms } from "../rooms";
+import { CannotOpen, SlowNote } from "../components/States";
 import { Link } from "../router";
 import { useProfile } from "../api";
 import { fillThumb } from "../thumb";
@@ -115,7 +116,11 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
         </button>
       </form>
 
-      {rooms === null ? (
+      {roomsFailed() ? (
+        <section className="card">
+          <CannotOpen what="방 목록을 못 불러왔어요" />
+        </section>
+      ) : rooms === null ? (
         <section className="card">
           <h2>방 목록</h2>
           <div className="room-list top-gap" aria-busy="true" aria-label="방 목록을 불러오는 중">
@@ -123,6 +128,7 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
               <div key={i} className="skel skel-item" />
             ))}
           </div>
+          <SlowNote />
         </section>
       ) : rooms.length === 0 ? (
         <section className="card">
@@ -179,7 +185,9 @@ function LobbyWide({ rooms }: { rooms: RoomSummary[] | null }) {
     <main className="page home">
       <h1 className="sr-only">방 목록</h1>
 
-      {rooms === null ? (
+      {roomsFailed() ? (
+        <CannotOpen what="방 목록을 못 불러왔어요" />
+      ) : rooms === null ? (
         <section className="home-section" aria-busy="true" aria-label="방 목록을 불러오는 중">
           <div className="skel skel-line" style={{ width: 120, height: 22 }} />
           <div className="card-grid">
@@ -191,6 +199,7 @@ function LobbyWide({ rooms }: { rooms: RoomSummary[] | null }) {
               </div>
             ))}
           </div>
+          <SlowNote />
         </section>
       ) : rooms.length === 0 ? (
         <EmptyHome />
