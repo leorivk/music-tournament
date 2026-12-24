@@ -116,7 +116,7 @@ function tick(db: Db) {
       room.status === "collecting"
         ? gone > 14000 && !db.out
         : room.status === "playing" &&
-          (room.theme_phase === "pick" ? gone > 9000 && inRound(db).length >= all : room.theme_phase === "listen" ? gone > (quick() ? 6000 : 20000) && !!e && db.ratings.filter((r) => r.entry_id === e.id).length >= all - 1 : gone > (quick() ? 12000 : 20000));
+          (room.theme_phase === "pick" ? gone > 9000 && inRound(db).length >= (quick() && gone > 40000 ? 2 : all) : room.theme_phase === "listen" ? gone > (quick() ? 6000 : 20000) && !!e && ((quick() && gone > 12000) || db.ratings.filter((r) => r.entry_id === e.id).length >= all - 1) : gone > (quick() ? 12000 : 20000));
     if (T && db.out) db.since = Math.max(db.since, Date.now() - 8000); // 들어오기 전에 진행이 지나가 버리지 않게
     else if (ready && room.status === "collecting") {
       room.status = "playing";
