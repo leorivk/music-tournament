@@ -483,7 +483,7 @@ async function call(ctx: StepContext, provider: PlaylistProvider, url: string, i
   return res;
 }
 
-const couldNotMake = (provider: PlaylistProvider) => `${LABEL[provider]}에 플레이리스트를 만들지 못했어요. 잠시 뒤 다시 만들기를 눌러 주세요.`;
+const couldNotMake = (provider: PlaylistProvider) => `${LABEL[provider]}에 플레이리스트를 만들지 못했어요. 잠시 뒤 다시 만들어 주세요.`;
 
 async function failFrom(provider: PlaylistProvider, res: Response, what: string): Promise<never> {
   const text = await res.text().catch(() => "");
