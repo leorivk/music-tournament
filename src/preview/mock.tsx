@@ -45,6 +45,7 @@ interface Db {
   entries: Entry[];
   ratings: RatingRow[];
   joined: number;
+  lateAt?: number;
   since: number;
   /** 아직 참가하지 않은 사람으로 보고 있다 */
   out?: boolean;
@@ -82,7 +83,7 @@ const fresh = (): Db => {
 const blank = (): Db => ({
   title: "12월 모임",
   clip: 60,
-  room: { id: CODE, status: "collecting", theme_prompts: JSON.stringify(["첫눈 오는 밤, 혼자 걷는 길에 트는 곡", "열일곱 살의 나를 한 번에 불러오는 곡", "나를 소개하는 단 한 곡"]), theme_round: 0, theme_phase: "pick", theme_pos: 0 },
+  room: { id: CODE, status: "collecting", theme_prompts: JSON.stringify(["첫눈 오는 밤, 혼자 걷는 길에 트는 곡", "열일곱 살의 나를 한 번에 불러오는 곡", "나를 소개하는 단 한 곡"]), theme_round: 0, theme_phase: "pick", theme_pos: 0, screen_at: null, screen_state: null },
   entries: [],
   ratings: [],
   joined: 0,
@@ -122,8 +123,14 @@ function tick(db: Db) {
   }
   if (room.status === "collecting") db.joined = Math.max(db.joined, Math.min(BOTS.length, T && role() === "host" ? Math.floor((gone - 9000) / 5000) : Math.floor(gone / 1500)));
   if (room.status !== "playing") return;
+  // 시작한 뒤에도 남은 사람이 하나씩 더 들어온다
+  if (room.theme_phase === "pick" && db.joined < BOTS.length && gone > 6000 * (db.lateAt ?? 1)) {
+    db.joined++;
+    db.lateAt = (db.lateAt ?? 1) + 1;
+  }
+  const here = BOTS.slice(0, db.joined);
   if (room.theme_phase === "pick")
-    BOTS.forEach((b, i) => {
+    here.forEach((b, i) => {
       if (gone < 3000 + i * 2500 || inRound(db).some((e) => e.participant_id === b)) return;
       const from = room.theme_round * BOTS.length + i;
       const free = SONGS.map((_, k) => SONGS[(from + k) % SONGS.length]).find((s) => !db.entries.some((e) => e.id === s[0]));
@@ -133,15 +140,26 @@ function tick(db: Db) {
     });
   if (room.theme_phase === "listen") {
     const e = inRound(db)[room.theme_pos];
-    BOTS.forEach((b, i) => {
+    here.forEach((b, i) => {
       if (!e || gone < 5000 + i * 2600 || e.participant_id === b || db.ratings.some((r) => r.entry_id === e.id && r.participant_id === b)) return;
       db.ratings.push({ entry_id: e.id, participant_id: b, score: 2 + ((e.id.charCodeAt(1) * 7 + e.id.charCodeAt(3) + i * 3) % 4) });
     });
   }
 }
 
+// 주소에 ?play=1을 붙이면 유튜브가 막힌 브라우저에서도 곡이 나오는 것처럼 시간이 간다 (화면 확인용)
+if (new URLSearchParams(location.search).get("play")) localStorage.setItem("mt:play", "1");
+function pretend(db: Db) {
+  const { room } = db;
+  if (!localStorage.getItem("mt:play") || !room.screen_at || room.theme_phase !== "listen") return;
+  const left = Math.max(0, (db.clip || 60) - (Date.now() - db.since) / 1000);
+  room.screen_at = Date.now();
+  room.screen_state = JSON.stringify({ at: stepKey(room.theme_round, room.theme_phase, room.theme_pos), song: { playing: left > 0, left, ended: left === 0, problem: false } });
+}
+
 function state(db: Db): RoomState {
   const { room } = db;
+  pretend(db);
   const now = room.status === "playing" ? inRound(db) : [];
   const all = people(db);
   return {
@@ -234,6 +252,11 @@ function handle(method: string, path: string, body: any): [number, unknown] {
     const err = step(db, body.step, body.at);
     return err ? no(err) : done();
   }
+  if (action === "screen") {
+    db.room.screen_at = body.on ? Date.now() : null;
+    db.room.screen_state = JSON.stringify({ at: body.at, song: body.song ?? null });
+    return done(200, { ok: true });
+  }
   if (action === "rate") {
     db.ratings = db.ratings.filter((r) => !(r.entry_id === body.entryId && r.participant_id === "me"));
     db.ratings.push({ entry_id: body.entryId, participant_id: "me", score: body.score });
@@ -243,11 +266,12 @@ function handle(method: string, path: string, body: any): [number, unknown] {
     const link = parseLink(String(body.url ?? ""));
     if (link.kind === "error") return [400, { error: link.message }];
     if (link.kind !== "youtube") return no("미리보기에서는 유튜브 링크만 넣을 수 있어요.");
-    if (db.entries.some((e) => e.id === link.id)) return no("이미 이 방에 있는 곡이에요. 다른 곡을 골라 주세요.");
+    if (db.entries.some((e) => e.id === link.id && e.id !== body.replace)) return no("이미 이 방에 있는 곡이에요. 다른 곡을 골라 주세요.");
     const known = SONGS.find((s) => s[0] === link.id);
     const s = song(link.id, known?.[1] ?? "내가 붙여 넣은 곡", known?.[2] ?? null);
     s.startSeconds = Number(body.startSeconds ?? link.start) || 0;
     if (action === "preview") return [200, { ...s, needsConfirm: null, warnings: [] }];
+    if (body.replace) db.entries = db.entries.filter((e) => e.id !== body.replace);
     db.entries.push({ id: link.id, participant_id: "me", round: db.room.theme_round, play_order: null, song: s });
     return done(201);
   }
