@@ -10,6 +10,7 @@ import { LineFigure } from "../components/LineFigure";
 import { CannotOpen, Notice, SlowNote } from "../components/States";
 import { reported, useRetry, useLost } from "../net";
 import { ProfileBar } from "../components/ProfileBar";
+import { ClipTime, ListenSettings } from "../components/ListenSettings";
 import { FoldLabel } from "../components/FoldLabel";
 import { Dock } from "../components/Dock";
 import { Go } from "../components/Go";
@@ -444,17 +445,21 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
   const { room } = state;
   const collecting = room.status === "collecting";
   const theme = !!state.theme;
+  // 토너먼트가 진행 중이면 지금 겨루는 곡의 시작 위치와 듣는 시간이 먼저다
+  const playing = !theme && room.status === "playing";
   const locked = theme || room.status === "playing" || room.status === "finished";
   const patch = (body: Record<string, unknown>) => act("", body, "PATCH");
   return (
     <div className="settings">
+      {playing && <ListenSettings state={state} act={act} busy={busy} flash={flash} />}
       {/* 주제 선곡은 라운드 결과에서 늘 낸 사람을 공개한다 */}
       {!theme && <label className="switch">
         <input type="checkbox" checked={room.showSubmitters} disabled={busy} onChange={(e) => patch({ showSubmitters: e.target.checked })} />
-        <span>누가 냈는지 공개하기</span>
+        <span>곡마다 낸 사람 닉네임 보이기</span>
       </label>}
+      {playing && <p className="hint">한 사람당 곡 수와 토너먼트 크기는 대진표가 정해져서 이제 바꿀 수 없어요</p>}
       {/* 끝난 방에서는 바꿔도 달라지는 게 없는 값이라 숨긴다 */}
-      {room.status !== "finished" && <div className="settings-grid">
+      {room.status !== "finished" && !playing && <div className="settings-grid">
         {collecting && !theme && (
         <label>
           한 사람당 곡 수
@@ -468,17 +473,7 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
           {state.participants.some((p) => p.count > room.perPerson) && <span className="field-help">이미 낸 곡은 그대로 있어요</span>}
         </label>
         )}
-        <label>
-          곡당 듣는 시간
-          <select value={room.clipSeconds} disabled={busy} onChange={(e) => patch({ clipSeconds: Number(e.target.value) })}>
-            {(theme ? [30, 45, 60, 90, 120] : [15, 30, 45, 60]).map((n) => (
-              <option key={n} value={n}>
-                {n}초
-              </option>
-            ))}
-            <option value={0}>끝까지</option>
-          </select>
-        </label>
+        <ClipTime state={state} act={act} busy={busy} />
         {!locked && (
         <label>
           토너먼트 크기
@@ -713,7 +708,7 @@ function MySongs({ state, act, code, flash, onAdded, onDraft }: { state: RoomSta
           ))}
         </div>
       )}
-      {left > 0 && <p className="hint">곡을 공개할 때 누가 냈는지는 안 나와요</p>}
+      {left > 0 && <p className="hint">{state.room.showSubmitters ? "곡을 공개하면 내 닉네임도 같이 나와요" : "곡을 공개할 때 누가 냈는지는 안 나와요"}</p>}
     </section>
   );
 }
@@ -1103,7 +1098,7 @@ function DuelSong({ song }: { song: Song }) {
       <div className="duel-text">
         <h2>{song.title}</h2>
         {song.artist && <p>{song.artist}</p>}
-        {song.submitter && <p>{song.submitter}</p>}
+        {song.submitter && <p className="picked-by">{song.submitter} 님이 낸 곡</p>}
       </div>
     </div>
   );

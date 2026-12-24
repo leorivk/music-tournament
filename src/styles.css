@@ -589,7 +589,6 @@ label.member input:focus-visible { outline: 2px solid #fff; outline-offset: 2px;
   background: rgba(0, 0, 0, 0.88); text-align: center; padding: 1rem;
 }
 .clip-progress { display: flex; align-items: center; gap: 0.75rem; min-height: 1.4rem; }
-.clip-progress.idle { visibility: hidden; }
 .clip-track { flex: 1; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
 .clip-fill { height: 100%; background: var(--muted); border-radius: 3px; transition: width 0.25s linear; }
 .clip-progress.on .clip-fill { background: var(--accent); }

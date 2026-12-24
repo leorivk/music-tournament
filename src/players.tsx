@@ -107,6 +107,11 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
 
   const start = song.platform === "youtube" ? song.startSeconds : 0;
   const end = clipSeconds > 0 ? start + clipSeconds : undefined;
+  // 트는 도중에 바꿀 수 있는 값이라, 만들어 둔 플레이어는 늘 여기서 읽는다
+  const range = useRef({ start, end });
+  range.current = { start, end };
+  // 멈춘 사이에 듣는 시간이 바뀌었으면, 이어 틀 때 여기서부터 새 시간으로 튼다
+  const resumeAt = useRef<number | null>(null);
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -117,6 +122,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     let ytTimer: number | undefined;
     playingRef.current = false;
     startedRef.current = false;
+    resumeAt.current = null;
     const noPlayer = () => {
       if (!cancelled) infoRef.current?.({ playing: false, reloadable: true, error: `${song.platform === "youtube" ? "유튜브" : "스포티파이"}를 불러오지 못했어요.` });
     };
@@ -145,7 +151,8 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
               const playing = e.data === YT.PlayerState.PLAYING;
               playingRef.current = playing;
               if (playing) startedRef.current = true;
-              const elapsed = Math.max(0, (playerRef.current?.getCurrentTime?.() ?? start) - start);
+              const from = range.current.start;
+              const elapsed = Math.max(0, (playerRef.current?.getCurrentTime?.() ?? from) - from);
               infoRef.current?.({ playing, elapsedSeconds: elapsed, ended: e.data === YT.PlayerState.ENDED });
             },
             onError: (e: any) => infoRef.current?.({ playing: false, error: YT_ERRORS[e.data] ?? "이 영상은 지금 나오지 않아요." }),
@@ -156,7 +163,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
       ytTimer = window.setInterval(() => {
         const p = playerRef.current;
         if (!playingRef.current || !p?.getCurrentTime) return;
-        infoRef.current?.({ playing: true, elapsedSeconds: Math.max(0, p.getCurrentTime() - start) });
+        infoRef.current?.({ playing: true, elapsedSeconds: Math.max(0, p.getCurrentTime() - range.current.start) });
       }, 250);
     } else {
       loadSpotify().then((api) => {
@@ -173,6 +180,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
           });
           controller.addListener("playback_update", (e: any) => {
             const { isPaused, isBuffering, position, duration } = e.data ?? {};
+            const end = range.current.end;
             const playing = !isPaused && !isBuffering;
             playingRef.current = !isPaused;
             if (playing) startedRef.current = true;
@@ -202,7 +210,29 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
       host.innerHTML = "";
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [song.id, song.externalId, song.platform, start, end, tries]);
+  }, [song.id, song.externalId, song.platform, tries]);
+
+  // 시작 위치나 듣는 시간을 바꾸면: 나오는 중이면 끊지 않고 이어 가고(시작 위치를 바꿨으면 거기로 옮겨 가고), 멈춰 있으면 다음에 틀 때부터 따른다
+  const applied = useRef({ start, end });
+  useEffect(() => {
+    const was = applied.current;
+    applied.current = { start, end };
+    const p = playerRef.current;
+    // 스포티파이는 끝낼 때를 위에서 직접 보고, 아직 안 튼 곡은 틀 때 새 값을 쓴다
+    if ((was.start === start && was.end === end) || song.platform !== "youtube" || !startedRef.current || !p?.getCurrentTime) return;
+    const moved = was.start !== start;
+    const at = moved ? start : (resumeAt.current ?? p.getCurrentTime());
+    const over = !moved && ((!!end && at >= end) || (!playingRef.current && !!was.end && at >= was.end - 0.5));
+    if (over || (moved && !playingRef.current)) {
+      if (playingRef.current) p.pauseVideo?.();
+      startedRef.current = false;
+      infoRef.current?.({ playing: false, elapsedSeconds: moved ? 0 : Math.max(0, at - start), ended: true });
+    } else if (playingRef.current) p.loadVideoById({ videoId: song.externalId, startSeconds: at, endSeconds: end });
+    else {
+      resumeAt.current = at;
+      infoRef.current?.({ playing: false, elapsedSeconds: Math.max(0, at - start) });
+    }
+  }, [song.platform, song.externalId, start, end]);
 
   const playNow = useRef(() => {});
   useImperativeHandle(
@@ -210,6 +240,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     () => {
       const playFromStart = () => {
         const p = playerRef.current;
+        resumeAt.current = null;
         wantedRef.current = !p || (song.platform === "youtube" && !p.loadVideoById);
         if (wantedRef.current) return;
         if (song.platform === "youtube") {
@@ -229,7 +260,10 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
           if (!p) return;
           if (song.platform === "youtube") {
             if (playingRef.current) p.pauseVideo?.();
-            else p.playVideo?.();
+            else if (resumeAt.current !== null) {
+              p.loadVideoById({ videoId: song.externalId, startSeconds: resumeAt.current, endSeconds: end });
+              resumeAt.current = null;
+            } else p.playVideo?.();
           } else {
             p.togglePlay?.();
           }

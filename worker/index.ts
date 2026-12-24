@@ -572,8 +572,17 @@ async function getOwnEntry(env: Env, request: Request, room: RoomRow, entryId: s
   return e;
 }
 
+/** 토너먼트가 진행 중이면 호스트가 어느 곡이든 시작 위치를 바꿀 수 있다. 곡과 대진표, 고른 결과는 그대로다 */
+async function entryToTune(env: Env, request: Request, room: RoomRow, entryId: string): Promise<EntryRow> {
+  if (isTheme(room) || room.status !== "playing") return getOwnEntry(env, request, room, entryId);
+  await requireHost(env, request, room);
+  const e = await env.DB.prepare("SELECT * FROM entries WHERE id = ? AND room_id = ?").bind(entryId, room.id).first<EntryRow>();
+  if (!e) throw new HttpError(404, "곡을 찾지 못했어요. 화면을 새로 불러와 주세요.");
+  return e;
+}
+
 async function updateEntry(env: Env, request: Request, room: RoomRow, entryId: string): Promise<Response> {
-  const e = await getOwnEntry(env, request, room, entryId);
+  const e = await entryToTune(env, request, room, entryId);
   const body = await readBody<{ startSeconds: number }>(request);
   let start = e.platform === "youtube" ? clampInt(body.startSeconds, 0, 24 * 3600, e.start_seconds) : 0;
   if (e.duration_seconds && start >= e.duration_seconds) start = 0;
@@ -771,12 +780,13 @@ async function buildState(env: Env, request: Request, room: RoomRow, preloaded?:
       ? { nickname: me.nickname, entries: entries.filter((e) => e.participant_id === me.id && mineNow(e)).map((e) => toSong(e)) }
       : null,
     // 본명은 방을 만든 사람에게만 보낸다(들어올 때 그렇게 안내했다). 지정된 호스트에게는 보내지 않는다.
+    // 시작한 뒤에는 화면을 다 같이 보므로 만든 사람에게도 보내지 않는다.
     participants: people.map((p) => {
       const creator = !!p.user_id && p.user_id === room.host_user_id;
       return {
         id: isHost ? p.id : null,
         nickname: p.nickname,
-        realName: isOwner ? p.real_name : null,
+        realName: isOwner && room.status === "collecting" ? p.real_name : null,
         count: counts.get(p.id) ?? 0,
         role: creator ? ("creator" as const) : p.is_host === 1 || (p.user_id && hostUsers.has(p.user_id)) ? ("host" as const) : null,
       };
@@ -872,7 +882,7 @@ async function makePlaylists(env: Env, request: Request, room: RoomRow, ctx: Exe
 
 /**
  * 호스트로 추가할 수 있는 회원 전체. 닉네임만 보낸다.
- * 본명은 가입 화면에서 안내한 대로 "내가 들어간 방을 만든 사람"에게만: 이 방에 참가한 회원의 것만 만든 사람에게 보낸다.
+ * 본명은 가입 화면에서 안내한 대로 "내가 들어간 방을 만든 사람"에게만: 이 방에 참가한 회원의 것만 만든 사람에게, 시작하기 전까지만 보낸다.
  * 가입한 날과 방 수는 닉네임이 겹쳐 구별이 필요한 회원만 보낸다.
  */
 async function listMembers(env: Env, request: Request, room: RoomRow): Promise<Response> {
@@ -894,7 +904,7 @@ async function listMembers(env: Env, request: Request, room: RoomRow): Promise<R
   const members: Member[] = results.map((r) => ({
     id: r.id,
     nickname: r.nickname,
-    realName: owner && r.joined ? r.real_name : null,
+    realName: owner && r.joined && room.status === "collecting" ? r.real_name : null,
     joined: !!r.joined,
     isHost: !!r.is_host,
     same: same.get(r.nickname)! > 1 ? { since: r.created_at, rooms: r.rooms } : null,
