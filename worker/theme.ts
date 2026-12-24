@@ -1,6 +1,6 @@
 // 주제 선곡 모드의 진행과 점수. 누구인지·호스트인지 확인은 index.ts가 하고 여기로 넘긴다.
 import type { Song } from "../shared/types";
-import { rankPlayers, rankRound, stepKey, type ThemePhase, type ThemeRankedSong, type ThemeRoundResult, type ThemeView } from "../shared/theme";
+import { fillPrompt, rankPlayers, rankRound, stepKey, type ThemePhase, type ThemeRankedSong, type ThemeRoundResult, type ThemeView } from "../shared/theme";
 
 export class ThemeError extends Error {
   constructor(
@@ -119,22 +119,32 @@ export function themeView<E extends ThemeEntry>(
 
 // ---------------------------------------------------------------- 진행 (호스트)
 
+const MOVED = "그사이 다른 호스트가 바꿨어요. 화면을 다시 확인해 주세요.";
+
+/** 이 라운드를 열 때 저장할 주제 목록. 빈칸이면 하나 뽑아 넣는다 */
+function opened(room: ThemeRoom, round: number): string | null {
+  const filled = fillPrompt(promptsOf(room), round);
+  return filled ? JSON.stringify(filled) : room.theme_prompts;
+}
+
 export async function startTheme(db: D1Database, room: ThemeRoom): Promise<void> {
   if (room.status !== "collecting") throw new ThemeError(409, "이미 시작했어요.");
   if (!promptsOf(room).length) throw new ThemeError(400, "주제를 하나 이상 정해 주세요.");
+  const { c } = (await db.prepare("SELECT COUNT(*) AS c FROM participants WHERE room_id = ?").bind(room.id).first<{ c: number }>())!;
+  if (c < 2) throw new ThemeError(400, "두 명 이상 들어와야 시작할 수 있어요.");
+  // 첫 주제를 비워 뒀으면 채워서 연다. 그사이 주제가 바뀌었으면 덮어쓰지 않고 다시 누르게 한다
   const res = await db
     .prepare(
-      `UPDATE rooms SET status = 'playing', theme_round = 0, theme_phase = 'pick', theme_pos = 0
-       WHERE id = ?1 AND status = 'collecting' AND (SELECT COUNT(*) FROM participants WHERE room_id = ?1) >= 2`,
+      `UPDATE rooms SET status = 'playing', theme_round = 0, theme_phase = 'pick', theme_pos = 0, theme_prompts = ?2
+       WHERE id = ?1 AND status = 'collecting' AND theme_prompts = ?3`,
     )
-    .bind(room.id)
+    .bind(room.id, opened(room, 0), room.theme_prompts)
     .run();
-  if (!res.meta.changes) throw new ThemeError(400, "두 명 이상 들어와야 시작할 수 있어요.");
+  if (!res.meta.changes) throw new ThemeError(409, MOVED);
 }
 
 export type Step = "next" | "back" | "finish";
 const isStep = (v: unknown): v is Step => v === "next" || v === "back" || v === "finish";
-const MOVED = "그사이 다른 호스트가 넘겼어요. 화면을 다시 확인해 주세요.";
 
 /** 한 칸 앞으로(next), 뒤로(back), 남은 라운드를 접고 마치기(finish) */
 export async function stepTheme(db: D1Database, room: ThemeRoom, step: unknown, at: unknown): Promise<void> {
@@ -165,15 +175,19 @@ export async function stepTheme(db: D1Database, room: ThemeRoom, step: unknown, 
     else to = round + 1 < rounds ? go(round + 1, "pick") : go(round, "result", 0, "finished");
   }
 
+  // 새 라운드의 주제를 비워 뒀으면 여기서 정해진다. 그때만 주제를 쓰고, 그사이 누가 고쳤으면 멈춘다
+  const next = to.phase === "pick" ? opened(room, to.round) : room.theme_prompts;
+  const prompts = next === room.theme_prompts ? null : next;
   const [moved] = await db.batch([
     // 읽은 뒤로 아무도 넘기지 않았을 때만. 듣기를 시작할 땐 그사이 곡을 빼서 두 곡이 안 되면 멈춘다
     db
       .prepare(
-        `UPDATE rooms SET status = ?1, theme_round = ?2, theme_phase = ?3, theme_pos = ?4
+        `UPDATE rooms SET status = ?1, theme_round = ?2, theme_phase = ?3, theme_pos = ?4, theme_prompts = COALESCE(?10, theme_prompts)
          WHERE id = ?5 AND status = ?6 AND theme_round = ?7 AND theme_phase = ?8 AND theme_pos = ?9
+           AND (?10 IS NULL OR theme_prompts = ?11)
            AND (?3 != 'listen' OR (SELECT COUNT(*) FROM entries WHERE room_id = ?5 AND round = ?2) >= 2)`,
       )
-      .bind(to.status, to.round, to.phase, to.pos, room.id, room.status, round, phase, pos),
+      .bind(to.status, to.round, to.phase, to.pos, room.id, room.status, round, phase, pos, prompts, room.theme_prompts),
     // 트는 순서는 섞는다. 이미 순서가 있는 곡은 그대로 둬서, 뒤로 갔다 와도 순서가 바뀌지 않는다
     db
       .prepare(
@@ -185,21 +199,25 @@ export async function stepTheme(db: D1Database, room: ThemeRoom, step: unknown, 
   if (!moved.meta.changes) throw new ThemeError(409, MOVED);
 }
 
-/** 주제 고치기. 이미 지난 라운드는 그대로여야 하고, 지금 라운드는 아무도 곡을 안 냈을 때만 바꿀 수 있다 */
-export async function savePrompts(db: D1Database, room: ThemeRoom, prompts: string[]): Promise<void> {
+/** 주제 고치기. 저장한 목록을 돌려준다. 이미 지난 라운드는 그대로여야 하고, 지금 라운드는 아무도 곡을 안 냈을 때만 바꿀 수 있다 */
+export async function savePrompts(db: D1Database, room: ThemeRoom, prompts: string[]): Promise<string> {
   if (room.status === "finished") throw new ThemeError(409, "끝난 방의 주제는 바꿀 수 없어요.");
   if (!prompts.length) throw new ThemeError(400, "주제를 하나 이상 정해 주세요.");
   if (room.status === "playing") {
     const old = promptsOf(room);
+    // 지금 모두가 보고 있는 주제는 비울 수 없다
+    if (prompts.length > room.theme_round) prompts = prompts.map((p, i) => (i === room.theme_round && !p ? old[i] : p));
     const songs = await db.prepare("SELECT 1 AS x FROM entries WHERE room_id = ? AND round = ? LIMIT 1").bind(room.id, room.theme_round).first();
     const locked = room.theme_round + (songs || room.theme_phase !== "pick" ? 1 : 0);
     if (prompts.length <= room.theme_round || old.slice(0, locked).some((p, i) => prompts[i] !== p)) throw new ThemeError(409, "이미 곡을 낸 라운드의 주제는 바꿀 수 없어요.");
   }
+  const json = JSON.stringify(prompts);
   const res = await db
     .prepare("UPDATE rooms SET theme_prompts = ? WHERE id = ? AND status = ? AND theme_round = ?")
-    .bind(JSON.stringify(prompts), room.id, room.status, room.theme_round)
+    .bind(json, room.id, room.status, room.theme_round)
     .run();
   if (!res.meta.changes) throw new ThemeError(409, MOVED);
+  return json;
 }
 
 // ---------------------------------------------------------------- 점수 (참가자)

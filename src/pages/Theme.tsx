@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { RoomState } from "../../shared/types";
-import { drawPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, SCORES, type ThemeSong, type ThemeView } from "../../shared/theme";
-import { copyText, inviteLink } from "../api";
+import { MAX_ROUNDS, PROMPT_MAX, SCORES, tidy, type ThemeSong, type ThemeView } from "../../shared/theme";
+import { api, copyText, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
 import { SongCard } from "../components/SongCard";
 import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, revealGap, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
@@ -75,12 +75,12 @@ function useOpened(t: ThemeView, revealing: boolean): boolean {
 
 // ---------------------------------------------------------------- 시작 전
 
-function Gathering({ state, act, busy, flash }: Props) {
+function Gathering({ state, act, busy, flash, code, apply }: Props) {
   const { room, isHost, me } = state;
   const t = state.theme!;
   const people = state.participants;
   const enough = people.length >= 2;
-  const draft: Draft = useRef<string[] | null>(null);
+  const { flush, afterSave } = useAfterSave();
   const invite = async () => (await copyText(inviteLink(room.code))) && flash("참가 링크를 복사했어요. 친구들에게 보내 주세요");
   const minutes = room.clipSeconds ? Math.max(5, Math.round((t.rounds * people.length * (room.clipSeconds + 20) + t.rounds * 180) / 300) * 5) : 0;
   return (
@@ -98,6 +98,11 @@ function Gathering({ state, act, busy, flash }: Props) {
                   <button className={enough ? "" : "primary"} onClick={invite}>
                     참가 링크 복사
                   </button>
+                </li>
+                <li>
+                  <h3>주제 정하기</h3>
+                  <p className="muted small">주제마다 한 라운드씩 해요. 비워 둔 칸은 차례가 되면 자동으로 정해져요.</p>
+                  <PromptEditor t={t} code={code} apply={apply} flash={flash} flush={flush} note={minutes > 0 && enough ? `약 ${minutes}분 걸려요` : undefined} />
                 </li>
                 <li>
                   <h3>큰 화면 켜기</h3>
@@ -119,7 +124,7 @@ function Gathering({ state, act, busy, flash }: Props) {
                 <li>
                   <h3>다 모이면 시작</h3>
                   <p className="muted small">{enough ? `지금 ${people.length}명이에요. 누르면 첫 주제가 바로 나와요.` : "두 명이 모이면 시작할 수 있어요."}</p>
-                  <button className={enough ? "primary" : ""} disabled={busy || !enough} onClick={async () => (await saveDraft(act, draft)) && act("/start")}>
+                  <button className={enough ? "primary" : ""} disabled={busy || !enough} onClick={() => afterSave(() => act("/start"))}>
                     시작하기
                   </button>
                 </li>
@@ -127,13 +132,6 @@ function Gathering({ state, act, busy, flash }: Props) {
             </section>
             <section className="card">
               <h2>바꾸고 싶을 때만</h2>
-              <p className="muted small">그대로 시작해도 돼요.</p>
-              <details className="fold">
-                <summary>
-                  주제 {t.rounds}개 보고 고치기{minutes > 0 && enough && <span className="muted"> · 약 {minutes}분</span>}
-                </summary>
-                <PromptEditor t={t} act={act} busy={busy} flash={flash} draft={draft} />
-              </details>
               <details className="fold">
                 <summary>
                   듣는 시간, 호스트 추가 <span className="muted"> · 지금은 한 곡에 {room.clipSeconds ? `${room.clipSeconds}초` : "끝까지"}</span>
@@ -180,80 +178,147 @@ function Gathering({ state, act, busy, flash }: Props) {
   );
 }
 
-/** 아직 저장하지 않은 주제. 저장을 잊고 시작하거나 넘겨도 사라지지 않게, 넘기기 전에 먼저 저장한다 */
-type Draft = RefObject<string[] | null>;
-const saveDraft = async (act: Act, draft: Draft) => !draft.current || !!(await act("", { prompts: draft.current }, "PATCH"));
+/** 주제 칸이 아직 저장하지 못한 것을 마저 저장한다. 시작하거나 넘기기 전에 부른다 */
+type Flush = RefObject<(() => Promise<boolean>) | null>;
 
-/** 주제를 고치고, 바꾸고, 늘리고, 뺀다. locked개까지는 이미 지나서 못 고친다 */
-function PromptEditor({ t, act, busy, flash, draft, locked = 0 }: { draft: Draft; t: ThemeView; act: Act; busy: boolean; flash: (m: string) => void; locked?: number }) {
-  const saved = t.prompts ?? [];
-  const [rows, setRows] = useState(saved);
-  const [pack, setPack] = useState<string | undefined>(undefined);
-  const savedKey = saved.join("\n");
-  // 다른 호스트가 고쳤으면 따라간다
-  useEffect(() => setRows(savedKey ? savedKey.split("\n") : []), [savedKey]);
-  const set = (i: number, v: string) => setRows((r) => r.map((x, j) => (j === i ? v : x)));
-  const redraw = (i: number) => {
-    const p = drawPrompt(rows, pack);
-    if (p) set(i, p);
-    else flash("이 묶음의 주제를 다 썼어요. 직접 적어 주세요");
+/** 적던 주제를 저장한 뒤에 넘긴다. 저장을 기다리는 사이 한 번 더 눌러도 한 번만 넘어간다 */
+function useAfterSave() {
+  const flush: Flush = useRef<(() => Promise<boolean>) | null>(null);
+  const going = useRef(false);
+  const afterSave = async (go: () => Promise<unknown>) => {
+    if (going.current) return;
+    going.current = true;
+    try {
+      if (!flush.current || (await flush.current())) await go();
+    } finally {
+      going.current = false;
+    }
   };
-  const filled = rows.map((r) => r.trim()).filter(Boolean);
-  const dirty = filled.join("\n") !== savedKey;
+  return { flush, afterSave };
+}
+
+const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * 주제 개수를 정하고 하나씩 적는다. 칸을 벗어나거나 개수를 바꾸면 바로 저장된다.
+ * 진행 중에는 앞의 locked개를 못 고친다.
+ */
+function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = false, note }: { t: ThemeView; code: string; apply: (s: RoomState) => void; flash: (m: string) => void; flush: Flush; locked?: number; playing?: boolean; note?: string }) {
+  const saved = t.prompts ?? [];
+  // 개수를 줄여도 적은 글은 rows에 남겨 두고, 다시 늘리면 보여 준다
+  const [rows, setRows] = useState(saved);
+  const [count, setCount] = useState(saved.length);
+  const [justSaved, setJustSaved] = useState(false);
+  const known = useRef(saved);
+  const boxes = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const queue = useRef<Promise<boolean>>(Promise.resolve(true));
+  const savedKey = JSON.stringify(saved);
+
+  // 다른 호스트가 고쳤거나 빈칸이 채워졌으면 따라가되, 여기서 고치는 중인 칸은 그대로 둔다
   useEffect(() => {
-    draft.current = dirty && filled.length ? filled : null;
+    const before = known.current;
+    const now = JSON.parse(savedKey) as string[];
+    known.current = now;
+    setRows((r) => Array.from({ length: Math.max(r.length, now.length) }, (_, i) => (r[i] === undefined || tidy(r[i]) === (before[i] ?? "") ? (now[i] ?? r[i]) : r[i])));
+    setCount((c) => (c === before.length ? now.length : c));
+  }, [savedKey]);
+
+  const wanted = (r = rows, c = count) => Array.from({ length: c }, (_, i) => (i < locked ? (saved[i] ?? "") : tidy(r[i] ?? "")));
+  const latest = useRef(wanted());
+  useEffect(() => {
+    latest.current = wanted();
+  });
+  const save = () =>
+    (queue.current = queue.current.then(async () => {
+      const list = latest.current;
+      if (same(list, known.current)) return true;
+      try {
+        apply(await api<RoomState>(`/rooms/${code}`, { body: { prompts: list }, method: "PATCH", room: code }));
+        setJustSaved(true);
+        return true;
+      } catch (err) {
+        flash(`주제를 저장하지 못했어요. ${(err as Error).message}`);
+        return false;
+      }
+    }));
+  useEffect(() => {
+    flush.current = save;
     return () => {
-      draft.current = null;
+      flush.current = null;
     };
   });
+
+  const set = (i: number, v: string) => {
+    setJustSaved(false);
+    setRows((r) => Array.from({ length: Math.max(r.length, i + 1) }, (_, j) => (j === i ? v : (r[j] ?? ""))));
+  };
+  const resize = (c: number) => {
+    setJustSaved(false);
+    setCount(c);
+    latest.current = wanted(rows, c);
+    void save();
+  };
+  const leave = (i: number) => {
+    // 모두가 보고 있는 주제는 비울 수 없어 원래대로 돌린다
+    if (playing && i === t.round && !tidy(rows[i] ?? "")) return set(i, saved[i] ?? "");
+    void save();
+  };
+  const least = Math.max(1, locked, playing ? t.round + 1 : 0);
+  const kept = rows.slice(count).filter((r) => tidy(r)).length;
   return (
     <div className="prompt-editor">
+      <div className="count">
+        <span id="prompt-count">주제 개수</span>
+        <div className="stepper" role="group" aria-labelledby="prompt-count">
+          <button type="button" disabled={count <= least} onClick={() => resize(count - 1)} aria-label="하나 줄이기">
+            −
+          </button>
+          <output aria-live="polite">{count}</output>
+          <button type="button" disabled={count >= MAX_ROUNDS} onClick={() => resize(count + 1)} aria-label="하나 늘리기">
+            +
+          </button>
+        </div>
+        {note && <span className="muted small">{note}</span>}
+      </div>
+      {kept > 0 && <p className="muted small">줄이면서 뺀 주제 {kept}개는 개수를 다시 늘리면 돌아와요.</p>}
       <ol>
-        {rows.map((r, i) =>
+        {Array.from({ length: count }, (_, i) =>
           i < locked ? (
             <li key={i} className="locked">
-              {r}
+              <p>{saved[i]}</p>
             </li>
           ) : (
             <li key={i}>
-              <input value={r} maxLength={PROMPT_MAX} onChange={(e) => set(i, e.target.value)} placeholder="주제를 적어 주세요" aria-label={`${i + 1}라운드 주제`} />
-              <button type="button" className="ghost small" onClick={() => redraw(i)} aria-label={`${i + 1}라운드 주제 다시 뽑기`}>
-                다시 뽑기
-              </button>
-              {rows.length > Math.max(1, locked) && (
-                <button type="button" className="ghost small" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label={`${i + 1}라운드 빼기`}>
-                  빼기
-                </button>
-              )}
+              <textarea
+                ref={(el) => {
+                  boxes.current[i] = el;
+                  if (!el) return;
+                  // 긴 주제도 다 보이게 글만큼 키운다
+                  el.style.height = "auto";
+                  el.style.height = `${el.scrollHeight}px`;
+                }}
+                rows={1}
+                value={rows[i] ?? ""}
+                maxLength={PROMPT_MAX}
+                enterKeyHint={i + 1 < count ? "next" : "done"}
+                placeholder={i === 0 ? "예: 비 오는 날 듣고 싶은 곡" : "비워 두면 자동으로 나와요"}
+                aria-label={`${i + 1}번째 주제`}
+                onChange={(e) => set(i, e.target.value.replace(/\n/g, " "))}
+                onBlur={() => leave(i)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  if (i + 1 < count) boxes.current[i + 1]?.focus();
+                  else e.currentTarget.blur();
+                }}
+              />
             </li>
           ),
         )}
       </ol>
-      <div>
-        <p className="muted small">새 주제는 여기서 고른 묶음에서 뽑아요.</p>
-        <div className="packs" role="group" aria-label="새로 뽑을 주제 묶음">
-          {[undefined, ...PROMPT_PACKS.map((p) => p.name)].map((name) => (
-            <button key={name ?? "all"} type="button" className="small" aria-pressed={pack === name} onClick={() => setPack(name)}>
-              {name ?? "골고루"}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="row wrap">
-        {rows.length < MAX_ROUNDS && (
-          <button type="button" onClick={() => setRows((x) => [...x, drawPrompt(x, pack) ?? ""])}>
-            라운드 추가
-          </button>
-        )}
-        <button
-          type="button"
-          className="primary"
-          disabled={busy || !dirty || !filled.length}
-          onClick={async () => (await act("", { prompts: filled }, "PATCH")) && flash("주제를 저장했어요")}
-        >
-          {dirty ? "저장" : "저장됨"}
-        </button>
-      </div>
+      <p className="muted small" role="status">
+        {justSaved && same(wanted(), saved) ? "저장했어요" : "적으면 바로 저장돼요"}
+      </p>
     </div>
   );
 }
@@ -516,13 +581,13 @@ export function nextStep(state: RoomState, opened = true): { label: string; read
   return { label: more ? "다음 주제 열기" : "최종 결과 보기", ready: true, note: more ? "다 봤으면 다음 주제로 넘어가 주세요" : "마지막 라운드였어요. 최종 결과를 열어 주세요" };
 }
 
-function HostSteps({ state, act, busy, flash, opened }: Props & { opened: boolean }) {
+function HostSteps({ state, act, busy, flash, code, apply, opened }: Props & { opened: boolean }) {
   const t = state.theme!;
   const next = nextStep(state, opened);
   const [more, setMore] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const draft: Draft = useRef<string[] | null>(null);
-  const step = async (s: string) => (await saveDraft(act, draft)) && act("/step", { step: s, at: t.at });
+  const { flush, afterSave } = useAfterSave();
+  const step = (s: string) => afterSave(() => act("/step", { step: s, at: t.at }));
   useEffect(() => {
     if (more) box.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [more]);
@@ -534,7 +599,7 @@ function HostSteps({ state, act, busy, flash, opened }: Props & { opened: boolea
         <section className="card stack" ref={box}>
           <h2>진행 설정</h2>
           <h3>주제</h3>
-          <PromptEditor t={t} act={act} busy={busy} flash={flash} draft={draft} locked={locked} />
+          <PromptEditor t={t} code={code} apply={apply} flash={flash} flush={flush} locked={locked} playing />
           {canFinish && (
             <div>
               <button disabled={busy} onClick={() => step("finish")}>

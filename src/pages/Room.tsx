@@ -34,8 +34,8 @@ const THEME_STEPS: StepItem[] = [
   { status: "finished", label: "결과" },
 ];
 const stepsOf = (state: RoomState) => (state.theme ? THEME_STEPS : TOURNAMENT_STEPS);
-/** "한 사람당 2곡". 주제 선곡은 라운드 수 */
-const quota = (state: RoomState) => (state.theme ? `라운드 ${state.theme.rounds}개` : `한 사람당 ${state.room.perPerson}곡`);
+/** "한 사람당 2곡". 주제 선곡은 주제 수 */
+const quota = (state: RoomState) => (state.theme ? `주제 ${state.theme.rounds}개` : `한 사람당 ${state.room.perPerson}곡`);
 
 /** 서버 상태를 바꾸는 요청. 성공하면 바뀐 방 상태를, 실패하면 null을 돌려준다. */
 export type Act = (path: string, body?: unknown, method?: string) => Promise<RoomState | null>;

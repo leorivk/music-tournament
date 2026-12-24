@@ -67,13 +67,17 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .screen-url { font-weight: 700; font-size: 1.05rem; margin: 0.6rem 0 0.75rem; overflow-wrap: anywhere; user-select: all; }
 .prompt-editor { margin-top: 0.9rem; display: flex; flex-direction: column; gap: 0.75rem; }
 .prompt-editor ol { list-style: none; counter-reset: round; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
-.prompt-editor li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
-.prompt-editor li input { flex: 1 1 220px; min-width: 0; }
-.prompt-editor li::before { counter-increment: round; content: counter(round); width: 1.5rem; color: var(--muted); font-weight: 700; }
-@media (max-width: 560px) { .prompt-editor li input { flex-basis: calc(100% - 2rem); } .prompt-editor li input + button { margin-left: 1.25rem; } }
-.prompt-editor li.locked { color: var(--muted); min-height: 36px; }
-.packs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
-.packs button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.prompt-editor li { display: flex; align-items: flex-start; gap: 0.25rem; padding: 0; }
+.prompt-editor li::before { all: unset; counter-increment: round; content: counter(round); flex: 0 0 1.6rem; line-height: 46px; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.prompt-editor textarea { flex: 1; min-width: 0; display: block; resize: none; overflow: hidden; border: 0; outline: 0; font: inherit; color: inherit; line-height: 1.375rem; padding: 0.75rem 1rem; border-radius: 12px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--faint); }
+.prompt-editor textarea::placeholder { color: var(--muted); }
+.prompt-editor textarea:focus { box-shadow: inset 0 0 0 2px #fff; }
+.prompt-editor li.locked { color: var(--muted); }
+.prompt-editor li.locked p { padding: 0.75rem 1rem; line-height: 1.375rem; min-width: 0; overflow-wrap: anywhere; }
+.count { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; }
+.stepper { display: flex; align-items: center; gap: 0.35rem; }
+.stepper button { width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; font-size: 1.375rem; line-height: 1; }
+.stepper output { min-width: 2.2rem; text-align: center; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .listen { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 0.75rem; animation: scene-in 0.35s ease-out; }
 .listen-prompt { color: var(--muted); margin-top: 0.15rem; }

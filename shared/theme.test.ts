@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cleanPrompts, drawPrompt, drawPrompts, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, rankPlayers, rankRound } from "./theme";
+import { cleanPrompts, drawPrompt, fillPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPTS, rankPlayers, rankRound } from "./theme";
 
 const songs = (...ids: string[]) => ids.map((id) => ({ id }));
 const scores = (o: Record<string, number[]>) => new Map(Object.entries(o));
@@ -46,16 +46,18 @@ test("전체 순위: 이긴 라운드, 그다음 평균 합, 그래도 같으면
 });
 
 test("주제: 겹치지 않게 뽑고, 다 쓰면 null", () => {
-  const all = PROMPT_PACKS.flatMap((p) => p.prompts);
-  expect(new Set(all).size).toBe(all.length);
-  expect(all.every((p) => Array.from(p).length <= PROMPT_MAX)).toBe(true);
-  expect(new Set(drawPrompts(MAX_ROUNDS)).size).toBe(MAX_ROUNDS);
-  expect(PROMPT_PACKS[0].prompts).toContain(drawPrompt([], PROMPT_PACKS[0].name));
-  expect(drawPrompt(all)).toBeNull();
+  expect(new Set(PROMPTS).size).toBe(PROMPTS.length);
+  expect(PROMPTS.every((p) => Array.from(p).length <= PROMPT_MAX)).toBe(true);
+  expect(drawPrompt(PROMPTS)).toBeNull();
+  let list = Array<string>(MAX_ROUNDS).fill("");
+  for (let i = 0; i < MAX_ROUNDS; i++) list = fillPrompt(list, i)!;
+  expect(new Set(list).size).toBe(MAX_ROUNDS);
+  expect(fillPrompt(["내 주제", ""], 0)).toBeNull(); // 적은 주제는 건드리지 않는다
+  expect(fillPrompt(["내 주제"], 1)).toBeNull();
 });
 
 test("주제 다듬기", () => {
-  expect(cleanPrompts(["  첫   곡 ", "", null, "👨‍👩‍👧".repeat(1)])).toEqual(["첫 곡", "👨‍👩‍👧"]);
+  expect(cleanPrompts(["  첫   곡 ", "", null, "👨‍👩‍👧".repeat(1)])).toEqual(["첫 곡", "", "", "👨‍👩‍👧"]); // 빈칸도 한 라운드다
   expect(Array.from(cleanPrompts(["가".repeat(200)])[0]).length).toBe(PROMPT_MAX);
   expect(cleanPrompts(Array(30).fill("곡")).length).toBe(MAX_ROUNDS);
   expect(cleanPrompts("아님")).toEqual([]);
