@@ -136,7 +136,9 @@ export async function seed(scene: string): Promise<Seeded> {
   if (scene === "nope") return { path: "/nope", me };
   if (scene === "closed") return { path: "/r/ZZZZZZ", me };
   if (scene === "tv-closed") return { path: "/tv/ZZZZZZ", me };
-  if (scene === "admin") {
+  if (scene === "admin" || scene === "admin-in") {
+    // 가짜 데이터의 비밀번호를 미리 넣어 둔 관리자 화면
+    if (scene === "admin-in") sessionStorage.setItem("mt:admin", "1234");
     await tournament(a, [b, c, me], "finished", { title: "11월 정기 모임", from: 8 });
     await theme(me, four, "pick", { skip: [a] });
     await tournament(b, [a, c], "collecting", { title: "재즈만 받아요" });
