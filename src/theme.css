@@ -124,6 +124,7 @@ section.card > h3 + .round-ranking { margin-top: 0.75rem; }
 .tv-lead { font-size: calc(var(--u) * 1.8); color: var(--muted); }
 .tv-title { font-size: calc(var(--u) * 6); letter-spacing: -0.03em; line-height: 1.1; margin: calc(var(--u) * 0.8) 0 calc(var(--u) * 3); }
 .tv-url { font-size: calc(var(--u) * 2.8); font-weight: 700; margin-top: calc(var(--u) * 0.4); overflow-wrap: anywhere; }
+.nowrap { white-space: nowrap; }
 .tv-figure { width: calc(var(--u) * 34); --hairline-plate: var(--bg); }
 .tv-figure.small { width: calc(var(--u) * 22); margin: 0; flex-shrink: 0; }
 .tv-lobby { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: calc(var(--u) * 4); align-items: center; }
