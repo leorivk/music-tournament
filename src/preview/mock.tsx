@@ -61,7 +61,8 @@ if (asked && !T) window.name = `as:${asked}`;
 if (asked && T && !localStorage.getItem("mt:role")) localStorage.setItem("mt:role", asked);
 const role = (): Role => T ? ((localStorage.getItem("mt:role") as Role) ?? "host") : (location.pathname.startsWith("/tv") ? "host" : ((window.name.match(/^as:(\w+)/)?.[1] as Role) ?? "host"));
 
-if (new URLSearchParams(location.search).get("play")) localStorage.setItem("mt:play", new URLSearchParams(location.search).get("play")!);
+if (new URLSearchParams(location.search).get("play") === "off") localStorage.removeItem("mt:play");
+else if (new URLSearchParams(location.search).get("play")) localStorage.setItem("mt:play", new URLSearchParams(location.search).get("play")!);
 /** ?play=quick 이면 한 곡에 20초, 참가자로 볼 때 진행도 빠르게 */
 const quick = () => localStorage.getItem("mt:play") === "quick";
 
