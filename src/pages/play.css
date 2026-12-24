@@ -85,6 +85,8 @@
   .shell .listen-side { grid-area: 3 / 2; display: flex; flex-direction: column; align-items: flex-start; width: 100%; margin-top: 0.5rem; }
   .shell .listen:not(:has(.listen-art)) { grid-template-columns: minmax(0, 1fr); }
   .shell .listen:not(:has(.listen-art)) > * { grid-column: 1; }
+  /* 아래에 붙는 버튼이 없으면 그 자리도 비워 두지 않는다 */
+  .shell main.page.theme-page:not(:has(> .dock)) { padding-bottom: 3rem; }
   /* 늦게 온 사람의 참가 버튼 */
   .shell .theme-page > .theme-body:has(.listen) + div:not(.dock) { margin-top: 2.5rem; }
   .shell .listen-title { font-size: clamp(1.75rem, 2.6vw, 2.5rem); line-height: 1.2; -webkit-line-clamp: 3; margin-bottom: 0.35rem; }
@@ -94,8 +96,8 @@
   .shell .listen .fold { width: 100%; margin-top: 1.75rem; }
   .shell .listen .fold summary { margin: 0; }
 
-  .shell .theme-body:has(> .my-pick) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 4rem; padding-top: clamp(1.5rem, 9vh, 5.5rem); }
-  .shell .theme-body > .my-pick { grid-area: 1 / 2 / 3 / 3; margin: 0; padding: 1.75rem; border-radius: 12px; background: var(--surface-2); align-self: start; }
+  .shell .theme-body:has(> .my-pick) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: clamp(2rem, 4.5vw, 4rem); padding-top: clamp(1.5rem, 9vh, 5.5rem); }
+  .shell .theme-body > .my-pick { grid-area: 1 / 2 / 3 / 3; margin: 0; padding: clamp(1.25rem, 2vw, 1.75rem); border-radius: 12px; background: var(--surface-2); align-self: start; }
   .shell .theme-body:has(> .my-pick) > .prompt-block { padding: 0; }
   .shell .theme-body:has(> .my-pick) .prompt { font-size: clamp(2.25rem, 3.6vw, 3.25rem); line-height: 1.15; }
   .shell .theme-body:has(> .my-pick) > .block { margin-top: 2.25rem; }
