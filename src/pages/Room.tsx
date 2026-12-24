@@ -10,6 +10,7 @@ import { LineFigure } from "../components/LineFigure";
 import { CannotOpen, Notice, SlowNote } from "../components/States";
 import { reported, useRetry, useLost } from "../net";
 import { ProfileBar } from "../components/ProfileBar";
+import { FoldLabel } from "../components/FoldLabel";
 import { Dock } from "../components/Dock";
 import { Go } from "../components/Go";
 import { InviteButton } from "../components/Invite";
@@ -1135,7 +1136,7 @@ function Watch({ state }: { state: RoomState }) {
         )}
       </section>
       <details className="block fold">
-        <summary>대진표 보기</summary>
+        <FoldLabel closed="대진표 보기" open="대진표 접기" />
         <Bracket data={b} songs={songs} />
       </details>
     </>
@@ -1286,7 +1287,7 @@ function Result({ state, act, busy }: { state: RoomState; act: Act; busy: boolea
       )}
       {b && (
         <details className="block fold" open={wide}>
-          <summary>대진표 보기</summary>
+          <FoldLabel closed="대진표 보기" open="대진표 접기" />
           <Bracket data={b} songs={songs} />
         </details>
       )}

@@ -41,7 +41,6 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .todo.plain { gap: 0.9rem; }
 .todo.plain > li { min-height: 1.75rem; padding-top: 0.15rem; }
 .fold { margin-top: 0.9rem; }
-.fold summary { cursor: pointer; font-weight: 700; min-height: 36px; align-content: center; }
 .fold summary .muted { font-weight: 400; }
 .text-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .next-note { color: var(--muted); padding: 0 0 0.75rem; }
