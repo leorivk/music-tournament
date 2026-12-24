@@ -4,7 +4,7 @@ import { drawPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, SCORES, type ThemeSon
 import { copyText, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
 import { SongCard } from "../components/SongCard";
-import { bestSong, fmtScore, Pickers, Prompt, RatedDots, REVEAL_MS, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
+import { bestSong, fmtScore, Pickers, Prompt, RatedDots, revealGap, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
 import { fillThumb } from "../thumb";
 import { AddSong, Confetti, JoinCard, Playlists, Settings, type Act } from "./Room";
 
@@ -28,6 +28,13 @@ export function ThemeRoom(props: Props) {
   const t = state.theme!;
   const revealing = useJustRevealed(t);
   const status = state.room.status;
+  // 단계가 바뀌면 새 화면의 맨 위부터 보인다
+  const scene = status === "playing" ? `${t.round}:${t.phase}` : status;
+  const seen = useRef(scene);
+  useEffect(() => {
+    if (seen.current !== scene) window.scrollTo(0, 0);
+    seen.current = scene;
+  }, [scene]);
   if (status === "collecting") return <Gathering {...props} />;
   if (status === "finished") return <Final {...props} />;
   return (
@@ -337,7 +344,7 @@ function RoundResult({ state, revealing }: Props & { revealing: boolean }) {
   useEffect(() => {
     if (ready) return;
     const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setReady(true), quick ? 1500 : 2600 + count * REVEAL_MS);
+    const timer = window.setTimeout(() => setReady(true), quick ? 1500 : 2600 + count * revealGap(count));
     return () => window.clearTimeout(timer);
   }, [ready, count]);
   if (!result) return null;

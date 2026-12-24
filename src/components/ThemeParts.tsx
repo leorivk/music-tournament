@@ -50,7 +50,8 @@ export function RatedDots({ rated, raters }: { rated: number; raters: number }) 
   );
 }
 
-export const REVEAL_MS = 900;
+/** 한 줄 여는 간격. 곡이 많으면 빨라져서 다 여는 데 9초를 넘지 않는다 */
+export const revealGap = (count: number) => Math.min(900, 7200 / Math.max(1, count));
 
 /**
  * 순위를 아래에서부터 한 줄씩 연다. 몇 줄까지 열렸는지 돌려준다.
@@ -64,7 +65,7 @@ export function useReveal(count: number, play: boolean): number {
       return;
     }
     // 1위 앞에서는 조금 더 기다린다
-    const wait = open === 0 ? 700 : open === count - 1 ? REVEAL_MS * 1.6 : REVEAL_MS;
+    const wait = open === 0 ? 700 : open === count - 1 ? 1400 : revealGap(count);
     if (open >= count) return;
     const t = window.setTimeout(() => setOpen((n) => n + 1), wait);
     return () => window.clearTimeout(t);
@@ -72,11 +73,19 @@ export function useReveal(count: number, play: boolean): number {
   return open;
 }
 
-export const fmtScore = (n: number | null) => (n === null ? "-" : n.toFixed(1));
+export const fmtScore = (n: number | null, digits = 1) => (n === null ? "-" : n.toFixed(digits));
+
+/** 순위는 다른데 똑같은 점수로 보이는 줄이 있으면 소수 둘째 자리까지 보여 준다 */
+function digitsFor(values: (number | null)[]): number {
+  const exact = new Set(values.filter((v) => v !== null).map((v) => v.toFixed(4)));
+  const seen = new Set([...exact].map((v) => Number(v).toFixed(1)));
+  return seen.size < exact.size ? 2 : 1;
+}
 
 /** 라운드 결과: 곡마다 낸 사람과 평균 점수 */
 export function RoundRanking({ result, reveal = false }: { result: ThemeRoundResult; reveal?: boolean }) {
   const { songs } = result;
+  const digits = digitsFor(songs.map((s) => s.average));
   const open = useReveal(songs.length, reveal);
   // 큰 화면은 스크롤 없이 한눈에 보여야 해서, 곡이 많으면 두 줄로 나누고 곡 이름만 남긴다
   const two = songs.length > 8;
@@ -98,7 +107,7 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
                 </span>
                 <span className="rr-who">{s.submitter}</span>
                 <span className="rr-score">
-                  {fmtScore(s.average)}
+                  {fmtScore(s.average, digits)}
                   {s.average === null && <span className="sr-only">점수 없음</span>}
                 </span>
               </>
@@ -113,6 +122,7 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
 }
 
 export function Standings({ rows }: { rows: ThemeStanding[] }) {
+  const digits = digitsFor(rows.map((r) => r.points));
   return (
     <ol className="standings" style={{ "--rows": rows.length } as CSSProperties}>
       {rows.map((s) => (
@@ -120,7 +130,7 @@ export function Standings({ rows }: { rows: ThemeStanding[] }) {
           <span className="st-rank">{s.rank}</span>
           <span className="st-name">{s.nickname}</span>
           <span className="st-wins">{s.wins}승</span>
-          <span className="st-points">{s.points.toFixed(1)}점</span>
+          <span className="st-points">{s.points.toFixed(digits)}점</span>
         </li>
       ))}
     </ol>
