@@ -270,12 +270,15 @@ details.card summary { cursor: pointer; font-weight: 700; }
 button.danger { background: transparent; color: var(--danger); box-shadow: 0 0 0 1px var(--danger) inset; }
 button.danger:hover:not(:disabled) { background: rgba(243, 114, 127, 0.12); }
 .admin-filter { width: 100%; max-width: 320px; }
-.admin-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; }
-.admin-room { background: var(--surface-2); border-radius: 6px; padding: 0.75rem 0.9rem; }
+.admin-list { display: flex; flex-direction: column; margin-top: 0.75rem; }
+.admin-room { padding: 0.9rem 0; border-top: 1px solid var(--surface-2); }
+.admin-list > .admin-room:first-child { border-top: 0; }
 .admin-room.is-hidden { opacity: 0.7; }
 .admin-room-head { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
 .admin-room-head .grow { min-width: 220px; }
-.admin-actions button { background: var(--card); }
+.admin-actions button:not(.danger) { background: var(--surface-2); }
+.redirect { margin-top: 0.4rem; color: var(--muted); }
+.redirect summary { min-height: 44px; align-content: center; cursor: pointer; }
 .admin-actions button.danger { background: transparent; }
 .admin-note { margin-top: 0.75rem; padding: 0.75rem; border-radius: 6px; background: var(--card); display: flex; flex-direction: column; gap: 0.6rem; }
 .danger-zone { box-shadow: 0 0 0 1px var(--danger) inset; }
@@ -300,7 +303,6 @@ a.button { text-decoration: none; }
 a.button.primary { background: var(--accent); color: var(--accent-ink); }
 a.button.primary:hover { filter: brightness(1.08); }
 a.button.small { padding: 0.35rem 0.85rem; font-size: 0.875rem; }
-.admin-room .redirect-uri { background: var(--surface); }
 .confirm-remove { gap: 0.35rem; flex-shrink: 0; }
 
 /* 아래쪽 작은 링크(개인정보처리방침) */
