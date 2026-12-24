@@ -7,11 +7,17 @@ import { useWide } from "../useWide";
 import { NewRoomDialog, openNewRoom } from "./NewRoomDialog";
 import { ProfileBar } from "./ProfileBar";
 
-// PC 화면: 스포티파이 데스크톱 앱처럼 왼쪽엔 방 목록, 오른쪽엔 고른 방. '+ 새 방'은 가운데 창을 연다.
-// 휴대폰에서는 아무것도 감싸지 않고 원래 화면 그대로 둔다.
+// PC 화면: 스포티파이 데스크톱 앱처럼 왼쪽엔 방 목록, 오른쪽엔 고른 방. '+ 새 방'은 새 방 창을 연다.
+// 휴대폰에서는 화면을 감싸지 않고 새 방 창만 같이 둔다.
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useWide();
-  if (!wide) return <>{children}</>;
+  if (!wide)
+    return (
+      <>
+        {children}
+        <NewRoomDialog />
+      </>
+    );
   return (
     <div className="shell">
       <Sidebar />
