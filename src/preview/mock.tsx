@@ -1,11 +1,16 @@
 // 미리보기 브랜치 전용. main에 합치지 않는다.
 // 서버와 DB 없이, 이 브라우저 안에서만 가짜 사람 다섯 명과 주제 선곡을 한다. /api 요청은 하나도 밖으로 나가지 않는다.
-import type { RoomState, Song } from "../../shared/types";
-import { cleanPrompts, drawPrompts, stepKey, type ThemePhase } from "../../shared/theme";
+import { T } from "./who";
+import type { Profile, RoomState, Song } from "../../shared/types";
+import { cleanPrompts, fillPrompt, START_ROUNDS, stepKey, type ThemePhase } from "../../shared/theme";
 import { parseLink } from "../../worker/links";
 import { themeView, type RatingRow, type ThemeRoom } from "../../worker/theme";
 
-const CODE = "DEMO";
+const CODE = T || "DEMO";
+/** 이름을 붙인 사람(?t=)은 가입부터 직접 한다 */
+const me = (): string => (JSON.parse(localStorage.getItem("mt:user") ?? "null") as Profile | null)?.nickname ?? "은호";
+const LATE = T.startsWith("LATE");
+const EMPTY = JSON.stringify(Array(START_ROUNDS).fill(""));
 const KEY = "mt:preview2";
 // 주소에 ?many=13을 붙이면 사람이 많을 때의 첫 라운드 마지막 곡에서 시작한다 (배치 확인용)
 const many = Number(new URLSearchParams(location.search).get("many"));
@@ -43,16 +48,29 @@ interface Db {
   since: number;
   /** 아직 참가하지 않은 사람으로 보고 있다 */
   out?: boolean;
+  /** 아직 만든 방이 없다 */
+  none?: boolean;
 }
 
 // 주소에 ?as=guest(참가자), ?as=new(처음 온 사람), ?as=host를 붙이면 그 사람으로 본다. 창마다 따로 기억한다
 type Role = "host" | "guest" | "new";
 const asked = new URLSearchParams(location.search).get("as") as Role | null;
-if (asked) window.name = `as:${asked}`;
-const role = (): Role => (location.pathname.startsWith("/tv") ? "host" : ((window.name.match(/^as:(\w+)/)?.[1] as Role) ?? "host"));
+if (asked && !T) window.name = `as:${asked}`;
+// 이름이 있으면 처음 한 번만 정한다. 참가한 뒤에 새로 고쳐도 다시 처음 온 사람이 되지 않는다
+if (asked && T && !localStorage.getItem("mt:role")) localStorage.setItem("mt:role", asked);
+const role = (): Role => T ? ((localStorage.getItem("mt:role") as Role) ?? "host") : (location.pathname.startsWith("/tv") ? "host" : ((window.name.match(/^as:(\w+)/)?.[1] as Role) ?? "host"));
 
 const fresh = (): Db => {
   const db = blank();
+  if (T && role() === "host") return { ...db, none: true };
+  if (LATE) {
+    // 이미 첫 라운드의 두 번째 곡을 듣는 중인 방
+    db.joined = BOTS.length;
+    db.entries = BOTS.map((b, i) => ({ id: SONGS[i][0], participant_id: b, round: 0, play_order: i, song: song(...SONGS[i]) }));
+    db.ratings = BOTS.slice(1).map((b, i) => ({ entry_id: SONGS[0][0], participant_id: b, score: 3 + (i % 3) }));
+    Object.assign(db.room, { status: "playing", theme_phase: "listen", theme_pos: 1 });
+    return db;
+  }
   if (BOTS.length === 5) return db;
   db.joined = BOTS.length;
   db.entries = SONGS.slice(0, BOTS.length + 1).map(([id, title, artist], i) => ({ id, participant_id: BOTS[i] ?? "me", round: 0, play_order: i, song: song(id, title, artist) }));
@@ -76,7 +94,7 @@ const read = (): Db => {
     return fresh();
   }
 };
-const people = (db: Db) => [...(db.out ? [] : [{ id: "me", nickname: "은호" }]), ...BOTS.slice(0, db.joined).map((b) => ({ id: b, nickname: b }))];
+const people = (db: Db) => [...(db.out ? [] : [{ id: "me", nickname: me() }]), ...BOTS.slice(0, db.joined).map((b) => ({ id: b, nickname: b }))];
 const song = (id: string, title: string, artist: string | null): Song => ({ id, platform: "youtube", externalId: id, title, artist, thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, startSeconds: 0, durationSeconds: null });
 const inRound = (db: Db) => db.entries.filter((e) => e.round === db.room.theme_round).sort((a, b) => (a.play_order ?? 0) - (b.play_order ?? 0));
 
@@ -93,14 +111,15 @@ function tick(db: Db) {
         ? gone > 14000 && !db.out
         : room.status === "playing" &&
           (room.theme_phase === "pick" ? gone > 9000 && inRound(db).length >= all : room.theme_phase === "listen" ? gone > 20000 && !!e && db.ratings.filter((r) => r.entry_id === e.id).length >= all - 1 : gone > 20000);
-    if (ready && room.status === "collecting") {
+    if (T && db.out) db.since = Math.max(db.since, Date.now() - 8000); // 들어오기 전에 진행이 지나가 버리지 않게
+    else if (ready && room.status === "collecting") {
       room.status = "playing";
       db.since = Date.now();
       return;
     }
-    if (ready) return void step(db, "next", stepKey(room.theme_round, room.theme_phase, room.theme_pos));
+    if (ready && !(T && db.out)) return void step(db, "next", stepKey(room.theme_round, room.theme_phase, room.theme_pos));
   }
-  if (room.status === "collecting") db.joined = Math.max(db.joined, Math.min(BOTS.length, Math.floor(gone / 1500)));
+  if (room.status === "collecting") db.joined = Math.max(db.joined, Math.min(BOTS.length, T && role() === "host" ? Math.floor((gone - 9000) / 5000) : Math.floor(gone / 1500)));
   if (room.status !== "playing") return;
   if (room.theme_phase === "pick")
     BOTS.forEach((b, i) => {
@@ -129,9 +148,9 @@ function state(db: Db): RoomState {
     isHost: role() === "host",
     isOwner: role() === "host",
     canDelete: false,
-    me: db.out ? null : { nickname: "은호", entries: now.filter((e) => e.participant_id === "me").map((e) => e.song) },
+    me: db.out ? null : { nickname: me(), entries: now.filter((e) => e.participant_id === "me").map((e) => e.song) },
     participants: all.map((p) => ({ id: p.id, nickname: p.nickname, realName: null, count: now.filter((e) => e.participant_id === p.id).length, role: (role() === "host" ? p.id === "me" : p.id === "지우") ? "creator" : null })),
-    hosts: [{ id: "u-me", nickname: "은호", creator: true, joined: true }],
+    hosts: [{ id: "u-me", nickname: role() === "host" ? me() : "지우", creator: true, joined: true }],
     songs: null,
     bracket: null,
     theme: themeView(room, db.entries, all, db.ratings, db.out ? null : "me", role() === "host", (e) => e.song),
@@ -144,6 +163,11 @@ function state(db: Db): RoomState {
 function step(db: Db, to: string, at: string): string | null {
   const r = db.room;
   if (at !== stepKey(r.theme_round, r.theme_phase, r.theme_pos)) return "그사이 넘어갔어요.";
+  const open = (round: number) => {
+    const filled = fillPrompt(JSON.parse(r.theme_prompts ?? "[]") as string[], round);
+    if (filled) r.theme_prompts = JSON.stringify(filled);
+    go(round, "pick");
+  };
   const go = (round: number, phase: ThemePhase, pos = 0, status = "playing") => Object.assign(r, { theme_round: round, theme_phase: phase, theme_pos: pos, status });
   const n = inRound(db).length;
   const rounds = (JSON.parse(r.theme_prompts ?? "[]") as string[]).length;
@@ -158,7 +182,7 @@ function step(db: Db, to: string, at: string): string | null {
     for (const e of inRound(db)) e.play_order ??= Math.floor(Math.random() * 1e9);
     go(r.theme_round, "listen");
   } else if (r.theme_phase === "listen") r.theme_pos + 1 < n ? go(r.theme_round, "listen", r.theme_pos + 1) : go(r.theme_round, "result");
-  else r.theme_round + 1 < rounds ? go(r.theme_round + 1, "pick") : go(r.theme_round, "result", 0, "finished");
+  else r.theme_round + 1 < rounds ? open(r.theme_round + 1) : go(r.theme_round, "result", 0, "finished");
   db.since = Date.now();
   return null;
 }
@@ -173,25 +197,35 @@ function handle(method: string, path: string, body: any): [number, unknown] {
     return [status, data ?? state(db)];
   };
   const no = (message: string): [number, unknown] => [409, { error: message }];
+  if (path.startsWith("/users")) {
+    const old = JSON.parse(localStorage.getItem("mt:user") ?? "null") as Profile | null;
+    const user = { token: "preview", realName: String(body.realName ?? "").trim() || old?.realName, nickname: String(body.nickname ?? "").trim() || old?.nickname };
+    return [200, user];
+  }
   if (path === "/rooms" && method === "GET")
-    return done(200, [{ code: CODE, title: db.title, mode: "theme", status: db.room.status, hostName: "은호", participantCount: people(db).length, entryCount: db.entries.length, joined: true, isHost: role() === "host", cohost: false, createdAt: 0, cover: null }]);
+    return done(200, db.none ? [] : [{ code: CODE, title: db.title, mode: "theme", status: db.room.status, hostName: role() === "host" ? me() : "지우", participantCount: people(db).length, entryCount: db.entries.length, joined: !db.out, isHost: role() === "host", cohost: false, createdAt: 0, cover: null }]);
   if (path === "/rooms") {
     if (body.mode !== "theme") return no("미리보기에서는 '주제 선곡'만 해 볼 수 있어요.");
-    Object.assign(db, fresh(), { title: String(body.title || "12월 모임") });
-    db.room.theme_prompts = JSON.stringify(drawPrompts(3));
+    Object.assign(db, blank(), { out: false, none: false, clip: 90, title: String(body.title || "12월 모임") });
+    db.room.theme_prompts = EMPTY;
     return done(201, { code: CODE, hostToken: "preview" });
   }
   const [, , code, action, id] = path.split("/");
+  if (T && db.none) return [404, { error: "방을 찾을 수 없어요." }];
   if (code !== CODE) return [404, { error: "미리보기에는 DEMO 방만 있어요." }];
   if (action === "state") return done();
   if (action === "join") {
     db.out = false;
-    window.name = "as:guest";
+    if (T) {
+      localStorage.setItem("mt:role", "guest");
+      if (db.room.status === "collecting") db.since = Date.now();
+    } else window.name = "as:guest";
     return done();
   }
   if (action === "start") {
     if (people(db).length < 2) return no("두 명 이상 들어와야 시작할 수 있어요.");
     db.room.status = "playing";
+    db.room.theme_prompts = JSON.stringify(fillPrompt(JSON.parse(db.room.theme_prompts!), 0) ?? JSON.parse(db.room.theme_prompts!));
     db.since = Date.now();
     return done();
   }
@@ -222,7 +256,11 @@ function handle(method: string, path: string, body: any): [number, unknown] {
   }
   if (!action && method === "PATCH") {
     if (body.clipSeconds !== undefined) db.clip = Number(body.clipSeconds);
-    if (body.prompts) db.room.theme_prompts = JSON.stringify(cleanPrompts(body.prompts));
+    if (body.title) db.title = String(body.title);
+    if (body.prompts) {
+      const old = JSON.parse(db.room.theme_prompts ?? "[]") as string[];
+      db.room.theme_prompts = JSON.stringify(cleanPrompts(body.prompts).map((p, i) => (db.room.status === "playing" && i === db.room.theme_round && !p ? old[i] : p)));
+    }
     return done();
   }
   return no("미리보기에서는 안 되는 버튼이에요.");
@@ -235,10 +273,11 @@ window.fetch = async (input, init) => {
   const [status, data] = handle(init?.method ?? "GET", url.pathname.slice(4), init?.body ? JSON.parse(String(init.body)) : {});
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 };
-localStorage.setItem("mt:user", JSON.stringify({ token: "preview", realName: "미리보기", nickname: "은호" }));
-localStorage.setItem(`mt:host:${CODE}`, "preview");
+if (!T) localStorage.setItem("mt:user", JSON.stringify({ token: "preview", realName: "미리보기", nickname: "은호" }));
+if (!T) localStorage.setItem(`mt:host:${CODE}`, "preview");
 
 export function PreviewBar() {
+  if (T) return null; // 처음 쓰는 사람으로 해 볼 때는 실제 화면만 보인다
   const link = { color: "#000", textDecoration: "underline", padding: "4px 0" };
   return (
     <div style={{ position: "fixed", left: 8, bottom: location.pathname.startsWith("/tv") ? 8 : "auto", top: location.pathname.startsWith("/tv") ? "auto" : 4, zIndex: 50, display: "flex", gap: 10, whiteSpace: "nowrap", alignItems: "center", background: "#ffa42b", color: "#000", borderRadius: 999, padding: "0 12px", fontSize: 12, fontWeight: 700, opacity: 0.9 }}>

@@ -10,6 +10,12 @@
     .phone { width: 390px; height: min(844px, 100%); flex-shrink: 0; }
     @media (max-width: 899px) { body { padding: 0; } .tv { display: none; } .phone { height: 100vh; margin: 0 auto; border-radius: 0; } }
   </style>
-  <iframe class="tv" src="/tv/DEMO" allow="autoplay; fullscreen; encrypted-media" title="큰 화면"></iframe>
-  <iframe class="phone" src="/r/DEMO" allow="autoplay; clipboard-write" title="폰"></iframe>
+  <iframe class="tv" allow="autoplay; fullscreen; encrypted-media" title="큰 화면"></iframe>
+  <iframe class="phone" allow="autoplay; clipboard-write" title="폰"></iframe>
+  <script>
+    var q = new URLSearchParams(location.search);
+    var code = (q.get("t") || "DEMO").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    document.querySelector(".tv").src = "/tv/" + code;
+    document.querySelector(".phone").src = "/r/" + code + (q.get("as") ? "?as=" + encodeURIComponent(q.get("as")) : "");
+  </script>
 </html>
