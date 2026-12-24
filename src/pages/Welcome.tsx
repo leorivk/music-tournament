@@ -70,7 +70,7 @@ export default function Welcome({ code }: { code?: string }) {
         )}
       </header>
       <form className="card stack" onSubmit={submit}>
-        <h2>{invite ? "누구인지 알려 주세요" : "누구인지 알려 주세요"}</h2>
+        <h2>누구인지 알려 주세요</h2>
         <label>
           본명
           <input value={realName} onChange={(e) => setRealName(e.target.value)} placeholder="홍길동" maxLength={20} autoFocus required />
