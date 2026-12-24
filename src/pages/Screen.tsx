@@ -172,7 +172,7 @@ function Pick({ state }: { state: RoomState }) {
           <Qr text={inviteLink(state.room.code)} label="참가 QR 코드" />
         </div>
       </div>
-      <Prompt text={t.prompt ?? ""} className="tv-prompt" />
+      <Prompt text={t.prompt ?? ""} className={`tv-prompt${Array.from(t.prompt ?? "").length > 26 ? " long" : ""}`} />
       <div className="tv-pick-foot">
         <div>
           <p className="tv-do">{left > 0 ? "폰에서 이 주제에 어울리는 곡을 하나 내 주세요" : "모두 냈어요. 곧 듣기 시작해요"}</p>
