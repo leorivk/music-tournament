@@ -48,7 +48,7 @@ function StartTime({ song, act, busy, flash }: Props & { song: Song }) {
       }}
     >
       <label htmlFor={id}>
-        <span className="ellipsis">{song.title}</span>
+        <span className="ellipsis">{song.title}</span> <span className="nowrap">시작 위치</span>
       </label>
       <div className="row">
         <input
