@@ -230,7 +230,8 @@ export default function Room({ code }: { code: string }) {
   const toastSlot = (
     <div className="toast-slot" role="status" aria-live="polite">
       {toast && (
-        <div className="toast" key={toast.text}>
+        // 열려 있는 창보다 위에 떠야 창 안에서 누른 일의 결과가 보인다
+        <div className="toast" key={toast.text} popover="manual" ref={(el) => el?.showPopover?.()}>
           {toast.text}
           {toast.undo && (
             <button

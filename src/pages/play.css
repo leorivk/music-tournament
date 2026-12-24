@@ -53,7 +53,7 @@
   .shell .theme-final { flex-direction: row; align-items: flex-end; gap: 1.75rem; padding: 1.5rem 0 0; }
   .shell .theme-final .final-name { font-size: 3.5rem; line-height: 1.1; }
   .shell .theme-final .band-art { inset: -40px -2rem -20px; }
-  .shell .page:has(.theme-page > .dock) .toast, .shell .theme-page .toast { bottom: 9rem; }
+  .shell .theme-page .toast[popover] { bottom: 9rem; }
 }
 /* 창이 좁으면 오른쪽 위 내 이름과 겹치지 않게 비켜 준다 */
 @media (min-width: 1024px) and (max-width: 1320px) { .shell .theme-head { padding-right: 6rem; } }
