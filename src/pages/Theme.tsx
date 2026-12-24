@@ -4,7 +4,7 @@ import { drawPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, SCORES, type ThemeSon
 import { copyText, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
 import { SongCard } from "../components/SongCard";
-import { bestSong, fmtScore, Pickers, Prompt, RatedDots, revealGap, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
+import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, revealGap, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
 import { fillThumb } from "../thumb";
 import { AddSong, Confetti, JoinCard, Playlists, Settings, type Act } from "./Room";
 
@@ -23,6 +23,9 @@ interface Props {
 
 export const screenLink = (code: string) => `${location.origin}/tv/${code}`;
 
+// 끝날 때 방 화면의 틀이 바뀌어 이 화면이 새로 만들어지므로, 컴포넌트 밖에 기억해 둔다
+let lastScene: { code: string; scene: string } | null = null;
+
 export function ThemeRoom(props: Props) {
   const { state, act, busy } = props;
   const t = state.theme!;
@@ -30,11 +33,10 @@ export function ThemeRoom(props: Props) {
   const status = state.room.status;
   // 단계가 바뀌면 새 화면의 맨 위부터 보인다
   const scene = status === "playing" ? `${t.round}:${t.phase}` : status;
-  const seen = useRef(scene);
   useEffect(() => {
-    if (seen.current !== scene) window.scrollTo(0, 0);
-    seen.current = scene;
-  }, [scene]);
+    if (lastScene?.code === props.code && lastScene.scene !== scene) window.scrollTo(0, 0);
+    lastScene = { code: props.code, scene };
+  }, [props.code, scene]);
   if (status === "collecting") return <Gathering {...props} />;
   if (status === "finished") return <Final {...props} />;
   return (
@@ -379,7 +381,7 @@ function RoundResult({ state, revealing }: Props & { revealing: boolean }) {
 function Final({ state, act, busy, flash, celebrate }: Props) {
   const t = state.theme!;
   const winners = winnersOf(t);
-  const best = bestSong(t);
+  const best = bestSongs(t);
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -387,22 +389,29 @@ function Final({ state, act, busy, flash, celebrate }: Props) {
         {celebrate && winners.length > 0 && <Confetti />}
         <p className="round-line">{winners.length > 1 ? "오늘의 공동 우승" : "오늘의 우승"}</p>
         <p className="final-name">{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</p>
-        {best && (
+        {best.length === 1 && (
           <p className="muted">
-            최고점 곡은 {best.submitter} 님의 <strong>{best.title}</strong>, {fmtScore(best.average)}점
+            최고점 곡은 {best[0].submitter} 님의 <strong>{best[0].title}</strong>, {fmtScore(best[0].average)}점
+          </p>
+        )}
+        {best.length > 1 && (
+          <p className="muted">
+            최고점 곡은 <strong>{best.map((s) => s.title).join(", ")}</strong>, 똑같이 {fmtScore(best[0].average)}점
           </p>
         )}
         <Standings rows={t.standings} />
         <p className="hint">이긴 라운드가 많은 순서예요. 같으면 라운드마다 받은 평균 점수를 더해서 가려요.</p>
       </section>
       <Playlists state={state} act={act} busy={busy} />
-      {t.results.map((r) => (
-        <section key={r.round} className="card">
-          <p className="round-line small">라운드 {r.round + 1}</p>
-          <h3>{r.prompt}</h3>
-          <RoundRanking result={r} />
-        </section>
-      ))}
+      <div className="round-cards">
+        {t.results.map((r) => (
+          <section key={r.round} className="card">
+            <p className="round-line small">라운드 {r.round + 1}</p>
+            <h3>{r.prompt}</h3>
+            <RoundRanking result={r} />
+          </section>
+        ))}
+      </div>
       {state.isHost && (
         <section className="card host-bar">
           <div className="row between wrap">
