@@ -7,7 +7,13 @@ import { themeView, type RatingRow, type ThemeRoom } from "../../worker/theme";
 
 const CODE = "DEMO";
 const KEY = "mt:preview";
-const BOTS = ["지우", "민서", "도윤", "하린", "서준"];
+// 주소에 ?many=13을 붙이면 사람이 많을 때의 첫 라운드 마지막 곡에서 시작한다 (배치 확인용)
+const many = Number(new URLSearchParams(location.search).get("many"));
+if (many) {
+  localStorage.setItem("mt:many", String(many));
+  localStorage.removeItem("mt:preview");
+}
+const BOTS = ["지우", "민서", "도윤", "하린", "서준", "예은", "시우", "수아", "건우", "채원", "현우", "다은", "준서", "유진"].slice(0, Number(localStorage.getItem("mt:many")) || 5);
 const SONGS: [string, string, string][] = [
   ["BzYnNdJhZQw", "밤편지", "아이유"],
   ["hLQl3WQQoQ0", "Someone Like You", "Adele"],
@@ -37,7 +43,16 @@ interface Db {
   since: number;
 }
 
-const fresh = (): Db => ({
+const fresh = (): Db => {
+  const db = blank();
+  if (BOTS.length === 5) return db;
+  db.joined = BOTS.length;
+  db.entries = SONGS.slice(0, BOTS.length + 1).map(([id, title, artist], i) => ({ id, participant_id: BOTS[i] ?? "me", round: 0, play_order: i, song: song(id, title, artist) }));
+  db.ratings = db.entries.flatMap((e, j) => BOTS.filter((b) => b !== e.participant_id).map((b, i) => ({ entry_id: e.id, participant_id: b, score: 1 + ((j * 5 + i * 3 + ((i * j) % 4)) % 5) })));
+  Object.assign(db.room, { status: "playing", theme_phase: "listen", theme_pos: db.entries.length - 1 });
+  return db;
+};
+const blank = (): Db => ({
   title: "12월 음감회",
   clip: 60,
   room: { id: CODE, status: "collecting", theme_prompts: JSON.stringify(["첫눈 오는 밤, 혼자 걷는 길에 트는 곡", "열일곱 살의 나를 한 번에 불러오는 곡", "나를 소개하는 단 한 곡"]), theme_round: 0, theme_phase: "pick", theme_pos: 0 },
@@ -53,7 +68,7 @@ const read = (): Db => {
     return fresh();
   }
 };
-const people = (db: Db) => [{ id: "me", nickname: "나" }, ...BOTS.slice(0, db.joined).map((b) => ({ id: b, nickname: b }))];
+const people = (db: Db) => [{ id: "me", nickname: "은호" }, ...BOTS.slice(0, db.joined).map((b) => ({ id: b, nickname: b }))];
 const song = (id: string, title: string, artist: string | null): Song => ({ id, platform: "youtube", externalId: id, title, artist, thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, startSeconds: 0, durationSeconds: null });
 const inRound = (db: Db) => db.entries.filter((e) => e.round === db.room.theme_round).sort((a, b) => (a.play_order ?? 0) - (b.play_order ?? 0));
 
@@ -87,9 +102,9 @@ function state(db: Db): RoomState {
     isHost: true,
     isOwner: true,
     canDelete: false,
-    me: { nickname: "나", entries: now.filter((e) => e.participant_id === "me").map((e) => e.song) },
+    me: { nickname: "은호", entries: now.filter((e) => e.participant_id === "me").map((e) => e.song) },
     participants: all.map((p) => ({ id: p.id, nickname: p.nickname, realName: null, count: now.filter((e) => e.participant_id === p.id).length, role: p.id === "me" ? "creator" : null })),
-    hosts: [{ id: "u-me", nickname: "나", creator: true, joined: true }],
+    hosts: [{ id: "u-me", nickname: "은호", creator: true, joined: true }],
     songs: null,
     bracket: null,
     theme: themeView(room, db.entries, all, db.ratings, "me", true, (e) => e.song),
@@ -130,7 +145,7 @@ function handle(method: string, path: string, body: any): [number, unknown] {
   };
   const no = (message: string): [number, unknown] => [409, { error: message }];
   if (path === "/rooms" && method === "GET")
-    return done(200, [{ code: CODE, title: db.title, mode: "theme", status: db.room.status, hostName: "나", participantCount: people(db).length, entryCount: db.entries.length, joined: true, isHost: true, cohost: false, createdAt: 0, cover: null }]);
+    return done(200, [{ code: CODE, title: db.title, mode: "theme", status: db.room.status, hostName: "은호", participantCount: people(db).length, entryCount: db.entries.length, joined: true, isHost: true, cohost: false, createdAt: 0, cover: null }]);
   if (path === "/rooms") {
     if (body.mode !== "theme") return no("미리보기에서는 '주제 음감회'만 해 볼 수 있어요.");
     Object.assign(db, fresh(), { title: String(body.title || "12월 음감회") });
@@ -186,7 +201,7 @@ window.fetch = async (input, init) => {
   const [status, data] = handle(init?.method ?? "GET", url.pathname.slice(4), init?.body ? JSON.parse(String(init.body)) : {});
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 };
-localStorage.setItem("mt:user", JSON.stringify({ token: "preview", realName: "미리보기", nickname: "나" }));
+localStorage.setItem("mt:user", JSON.stringify({ token: "preview", realName: "미리보기", nickname: "은호" }));
 localStorage.setItem(`mt:host:${CODE}`, "preview");
 
 export function PreviewBar() {
