@@ -689,7 +689,8 @@ function MySongs({ state, act, code, flash, onAdded }: { state: RoomState; act: 
   );
 }
 
-export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: RoomState) => void; flash: (m: string) => void }) {
+/** replace를 주면 새로 내는 대신 그 곡을 바꾼다. 새 곡을 낼 때까지 원래 곡은 그대로 있다 */
+export function AddSong({ code, onAdded, flash, replace }: { code: string; onAdded: (s: RoomState) => void; flash: (m: string) => void; replace?: string }) {
   const [url, setUrl] = useState("");
   const [preview, setPreview] = useState<LinkPreview | null>(null);
   const [error, setError] = useState("");
@@ -717,7 +718,7 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
     const t = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const p = await api<LinkPreview>(`/rooms/${code}/preview`, { body: { url: v }, part: code });
+        const p = await api<LinkPreview>(`/rooms/${code}/preview`, { body: { url: v, replace }, part: code });
         if (cancelled) return;
         setPreview(p);
         setStartText(p.startSeconds ? fmtTime(p.startSeconds) : "");
@@ -740,7 +741,7 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [url, code]);
+  }, [url, code, replace]);
 
   // 시작 시간: 비워 두면 처음부터. 분:초(1:30)나 초(90)만 받고, 곡 길이보다 길면 안 된다.
   const startSeconds = showStart ? parseTimeInput(startText) : (preview?.startSeconds ?? 0);
@@ -760,16 +761,18 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
     setBusy(true);
     try {
       const next = await api<RoomState>(`/rooms/${code}/entries`, {
-        body: { url: url.trim(), startSeconds: preview.platform === "youtube" ? start : 0, confirmed },
+        body: { url: url.trim(), startSeconds: preview.platform === "youtube" ? start : 0, confirmed, replace },
         part: code,
         room: code,
       });
       setUrl("");
       setShowStart(false);
-      flash("곡을 냈어요");
+      flash(replace ? "곡을 바꿨어요" : "곡을 냈어요");
       if (next && typeof next === "object" && "room" in next) onAdded(next);
     } catch (err) {
       setError((err as Error).message);
+      // 듣기가 시작되면 이 칸이 곧 사라지므로, 원래 곡이 남았다는 말은 알림으로도 보여 준다
+      if (replace) flash((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -855,7 +858,7 @@ export function AddSong({ code, onAdded, flash }: { code: string; onAdded: (s: R
             disabled={busy || blocked || !!startError || playCheck === "checking" || (!!preview.needsConfirm && !confirmed)}
             onClick={add}
           >
-            {playCheck === "checking" ? "재생 확인 중…" : "이 곡 내기"}
+            {playCheck === "checking" ? "재생 확인 중…" : replace ? "이 곡으로 바꾸기" : "이 곡 내기"}
           </button>
         </div>
       )}

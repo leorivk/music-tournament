@@ -238,9 +238,9 @@ async function requireParticipant(env: Env, request: Request, room: RoomRow): Pr
 const isTheme = (room: RoomRow) => room.mode === "theme";
 
 /** 지금 곡을 낼 수 있는지. 주제 선곡은 라운드마다 곡을 고르는 동안에만 낸다 */
-function requireCollecting(room: RoomRow): void {
+function requireCollecting(room: RoomRow, closed = "곡 제출이 마감됐어요."): void {
   const open = isTheme(room) ? room.status === "playing" && room.theme_phase === "pick" : room.status === "collecting";
-  if (!open) throw new HttpError(409, isTheme(room) && room.status === "collecting" ? "호스트가 시작하면 곡을 낼 수 있어요." : "곡 제출이 마감됐어요.");
+  if (!open) throw new HttpError(409, isTheme(room) && room.status === "collecting" ? "호스트가 시작하면 곡을 낼 수 있어요." : closed);
 }
 
 /** 같은 조건을 SQL 안에서 한 번 더 본다. ?가 하나 있고 방 id를 묶는다 */
@@ -434,7 +434,7 @@ async function join(env: Env, request: Request, room: RoomRow): Promise<Response
 
 const LONG_VIDEO_SECONDS = 15 * 60;
 
-async function buildPreview(env: Env, room: RoomRow, p: ParticipantRow, input: string, startOverride?: number): Promise<LinkPreview> {
+async function buildPreview(env: Env, room: RoomRow, p: ParticipantRow, input: string, startOverride?: number, replacing?: string): Promise<LinkPreview> {
   const parsed = parseLink(input);
   if (parsed.kind === "error") throw new HttpError(400, parsed.message);
 
@@ -453,8 +453,9 @@ async function buildPreview(env: Env, room: RoomRow, p: ParticipantRow, input: s
     externalId = await resolveSpotifyShortLink(parsed.url);
   }
 
-  const existing = await env.DB.prepare("SELECT * FROM entries WHERE room_id = ?").bind(room.id).all<EntryRow>();
-  const dup = existing.results.find((e) => e.platform === platform && e.external_id === externalId);
+  const { results } = await env.DB.prepare("SELECT * FROM entries WHERE room_id = ?").bind(room.id).all<EntryRow>();
+  const existing = results.filter((e) => e.id !== replacing);
+  const dup = existing.find((e) => e.platform === platform && e.external_id === externalId);
   if (dup) {
     // 누가 냈는지는 숨긴다
     throw new HttpError(409, dup.participant_id === p.id ? "이미 낸 곡이에요." : "이미 이 방에 있는 곡이에요. 다른 곡을 골라 주세요.");
@@ -467,7 +468,7 @@ async function buildPreview(env: Env, room: RoomRow, p: ParticipantRow, input: s
   if (meta.durationSeconds && start >= meta.durationSeconds) start = 0;
 
   const warnings: string[] = [];
-  const similar = existing.results.find((e) => isSimilarTitle(e.title, meta.title));
+  const similar = existing.find((e) => isSimilarTitle(e.title, meta.title));
   if (similar) warnings.push("제목이 비슷한 곡이 이미 있어요. 같은 곡이 아닌지 확인해 주세요.");
 
   const needsConfirm =
@@ -493,24 +494,53 @@ async function countMine(env: Env, room: RoomRow, p: ParticipantRow): Promise<nu
   return row?.c ?? 0;
 }
 
+const KEPT = "그사이 듣기가 시작돼서 바꾸지 못했어요. 원래 낸 곡으로 들어요.";
+
+/** 낸 곡을 바꾸는 중이면 그 곡의 id. 주제 선곡에서 이번 라운드에 내가 낸 곡만 바꿀 수 있다 */
+async function replacingId(env: Env, room: RoomRow, p: ParticipantRow, id: unknown): Promise<string | undefined> {
+  if (id === undefined) return undefined;
+  requireMode(room, "theme");
+  const e = await env.DB.prepare(`SELECT id FROM entries WHERE id = ? AND participant_id = ?${roundSql(room)}`).bind(String(id), p.id).first<{ id: string }>();
+  if (!e) throw new HttpError(409, "낸 곡이 이미 바뀌었어요. 화면을 다시 확인해 주세요.");
+  return e.id;
+}
+
 async function preview(env: Env, request: Request, room: RoomRow): Promise<Response> {
-  requireCollecting(room);
+  const body = await readBody<{ url: string; replace?: string }>(request);
+  requireCollecting(room, body.replace ? KEPT : undefined);
   const p = await requireParticipant(env, request, room);
-  if ((await countMine(env, room, p)) >= limitOf(room)) throw new HttpError(409, limitMessage(room));
-  const body = await readBody<{ url: string }>(request);
-  return json(await buildPreview(env, room, p, String(body.url ?? "")));
+  const replacing = await replacingId(env, room, p, body.replace);
+  if (!replacing && (await countMine(env, room, p)) >= limitOf(room)) throw new HttpError(409, limitMessage(room));
+  return json(await buildPreview(env, room, p, String(body.url ?? ""), undefined, replacing));
 }
 
 async function addEntry(env: Env, request: Request, room: RoomRow): Promise<Response> {
-  requireCollecting(room);
+  const body = await readBody<{ url: string; startSeconds: number; confirmed: boolean; replace?: string }>(request);
+  requireCollecting(room, body.replace ? KEPT : undefined);
   const p = await requireParticipant(env, request, room);
-  if ((await countMine(env, room, p)) >= limitOf(room)) throw new HttpError(409, limitMessage(room));
-  const body = await readBody<{ url: string; startSeconds: number; confirmed: boolean }>(request);
+  const replacing = await replacingId(env, room, p, body.replace);
+  if (!replacing && (await countMine(env, room, p)) >= limitOf(room)) throw new HttpError(409, limitMessage(room));
   const start = body.startSeconds !== undefined ? clampInt(body.startSeconds, 0, 24 * 3600, 0) : undefined;
-  const pv = await buildPreview(env, room, p, String(body.url ?? ""), start);
+  const pv = await buildPreview(env, room, p, String(body.url ?? ""), start, replacing);
   if (pv.needsConfirm && !body.confirmed) throw new HttpError(409, pv.needsConfirm, { needsConfirm: true, preview: pv });
   const id = crypto.randomUUID();
   try {
+    if (replacing) {
+      // 한 문장으로 바꿔서, 새 곡이 들어가는 순간까지 원래 곡이 남아 있다. 그사이 듣기가 시작됐으면 아무것도 바뀌지 않는다.
+      // 듣다가 되돌아온 라운드라면 원래 곡이 받은 점수는 지운다
+      const [res] = await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE entries SET id = ?, platform = ?, external_id = ?, title = ?, artist = ?, thumbnail = ?, start_seconds = ?, duration_seconds = ?, created_at = ?
+           WHERE id = ? AND ${openSql(room)}`,
+        ).bind(id, pv.platform, pv.externalId, pv.title, pv.artist, pv.thumbnail, pv.startSeconds, pv.durationSeconds, now(), replacing, room.id),
+        env.DB.prepare("DELETE FROM theme_ratings WHERE entry_id = ?1 AND NOT EXISTS (SELECT 1 FROM entries WHERE id = ?1)").bind(replacing),
+      ]);
+      if (!res.meta.changes) {
+        const open = await env.DB.prepare(`SELECT 1 AS x WHERE ${openSql(room)}`).bind(room.id).first();
+        throw new HttpError(409, open ? "낸 곡이 이미 바뀌었어요. 화면을 다시 확인해 주세요." : KEPT);
+      }
+      return json(await buildState(env, request, room));
+    }
     // 곡 수 제한과 마감 여부를 넣는 문장 안에서 같이 확인한다 (동시에 여러 곡을 내도 넘지 않게)
     const res = await env.DB.prepare(
       `INSERT INTO entries (id, room_id, participant_id, platform, external_id, title, artist, thumbnail, start_seconds, duration_seconds, created_at, round)

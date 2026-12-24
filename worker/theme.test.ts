@@ -24,6 +24,8 @@ const fail = async (status: number, ...args: Parameters<typeof call>) => expect(
 
 const user = async (nickname: string): Promise<Headers> => ({ "x-user-token": (await ok("POST", "/users", {}, { realName: `${nickname}본명`, nickname })).token });
 
+/** 서버가 곡 정보를 가져오는 사이에 일어나는 일 */
+let during: (() => Promise<unknown>) | null = null;
 let video = 0;
 const link = () => `https://youtu.be/${String(++video).padStart(11, "v")}`;
 
@@ -45,6 +47,7 @@ beforeAll(async () => {
   proxy = await getPlatformProxy<Env>({ persist: false });
   env = proxy.env;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    await during?.();
     const u = new URL(String(input instanceof Request ? input.url : input));
     const id = (u.searchParams.get("url") ?? "").match(/v=([^&]+)/)?.[1] ?? "x";
     return new Response(JSON.stringify({ title: `노래 ${id.replace(/^v+/, "")}번`, author_name: "가수", thumbnail_url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }), { headers: { "content-type": "application/json" } });
@@ -259,6 +262,52 @@ test("일찍 마치면 결과가 나온 라운드까지만 센다", async () => 
   expect(s.theme!.results[0].songs.every((x) => x.average === null && !x.winner)).toBe(true); // 아무도 안 매김
 });
 
+test("낸 곡 바꾸기: 새 곡이 들어갈 때까지 원래 곡이 남고, 그사이 듣기가 시작되면 원래 곡으로 듣는다", async () => {
+  await ok("POST", `/rooms/${code}/start`, host, {});
+  await submit(host);
+  await submit(min);
+  const first = (await submit(jin)).me!.entries[0];
+  const swap = (h: Headers, replace: string, url = link()) => call("POST", `/rooms/${code}/entries`, h, { url, replace });
+
+  // 미리 보기, 없는 링크, 이미 있는 곡으로는 아무것도 안 바뀐다
+  await ok("POST", `/rooms/${code}/preview`, jin, { url: link(), replace: first.id });
+  expect((await swap(jin, first.id, "아이유 좋은 날")).status).toBe(400);
+  const hostSong = (await state(host)).me!.entries[0];
+  expect((await swap(jin, first.id, `https://youtu.be/${hostSong.externalId}`)).status).toBe(409);
+  expect((await swap(jin, hostSong.id)).status).toBe(409); // 남의 곡
+  expect((await state(jin)).me!.entries).toEqual([first]);
+
+  // 바꾸기. 낸 사람 수는 그대로고, 두 번 눌러도 한 곡이다
+  const second = (await swap(jin, first.id)).data.me.entries[0];
+  expect(second.externalId).not.toBe(first.externalId);
+  expect((await swap(jin, first.id)).status).toBe(409);
+  const both = await Promise.all([swap(jin, second.id), swap(jin, second.id)]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await state()).theme!.submitted).toBe(3);
+
+  // 새 곡의 정보를 가져오는 바로 그 사이에 호스트가 듣기를 시작한다
+  const kept = (await state(jin)).me!.entries[0];
+  const at = (await state(host)).theme!.at;
+  during = async () => {
+    during = null;
+    await ok("POST", `/rooms/${code}/step`, host, { step: "next", at });
+  };
+  const late = await swap(jin, kept.id);
+  expect(late.status).toBe(409);
+  expect(late.data.error).toContain("원래 낸 곡으로");
+  expect((await state(jin)).theme!.phase).toBe("listen");
+  expect((await swap(jin, kept.id)).data.error).toContain("원래 낸 곡으로"); // 시작한 뒤에 눌러도 같다
+  const heard = await env.DB.prepare("SELECT external_id FROM entries WHERE round = 0 AND room_id = (SELECT id FROM rooms WHERE code = ?)").bind(code).all<{ external_id: string }>();
+  expect(heard.results.map((r) => r.external_id)).toContain(kept.externalId);
+  expect(heard.results).toHaveLength(3);
+
+  // 듣다가 되돌아와 바꾸면 원래 곡이 받은 점수는 사라진다
+  await env.DB.prepare("INSERT INTO theme_ratings (room_id, entry_id, participant_id, score, created_at) SELECT id, ?, 'x', 5, 0 FROM rooms WHERE code = ?").bind(kept.id, code).run();
+  await step("back");
+  expect((await swap(jin, kept.id)).status).toBe(200);
+  expect((await env.DB.prepare("SELECT COUNT(*) AS c FROM theme_ratings WHERE entry_id = ?").bind(kept.id).first<{ c: number }>())!.c).toBe(0);
+});
+
 test("주제: 지난 라운드와 곡이 모인 라운드는 못 바꾸고, 앞으로 나올 것은 바꾼다", async () => {
   await fail(400, "PATCH", `/rooms/${code}`, host, { prompts: [] });
   await fail(403, "PATCH", `/rooms/${code}`, jin, { prompts: ["몰래"] });
@@ -314,6 +363,7 @@ test("토너먼트 방은 그대로이고, 두 모드의 버튼이 섞이지 않
   for (const h of [host, jin]) for (let i = 0; i < 2; i++) await ok("POST", `/rooms/${t}/entries`, h, { url: link() });
   await fail(409, "POST", `/rooms/${t}/step`, host, { step: "next", at: "0:pick:0" });
   await fail(409, "PATCH", `/rooms/${t}`, host, { prompts: ["주제"] });
+  await fail(409, "POST", `/rooms/${t}/entries`, host, { url: link(), replace: "아무거나" });
   await ok("POST", `/rooms/${t}/reveal`, host, {});
   let st = (await ok("POST", `/rooms/${t}/start`, host, {})) as RoomState;
   while (st.room.status === "playing") st = await ok("POST", `/rooms/${t}/matches/${st.bracket!.currentMatchId}`, host, { side: "a" });

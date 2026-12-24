@@ -336,8 +336,9 @@ function RoundLabel({ t, extra }: { t: ThemeView; extra?: string }) {
   );
 }
 
-function Pick({ state, act, flash, code, apply }: Props) {
+function Pick({ state, flash, code, apply }: Props) {
   const t = state.theme!;
+  const [changing, setChanging] = useState(false);
   const mine = state.me?.entries[0];
   const left = state.participants.length - t.submitted;
   return (
@@ -357,10 +358,24 @@ function Pick({ state, act, flash, code, apply }: Props) {
                 </div>
               </LineFigure>
               <SongCard song={mine}>
-                <button className="ghost" onClick={async () => (await act(`/entries/${mine.id}`, undefined, "DELETE")) && flash("곡을 뺐어요. 새 곡을 내 주세요")}>
-                  빼고 다시 고르기
+                <button className="ghost" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                  {changing ? "안 바꿀래요" : "다른 곡으로 바꾸기"}
                 </button>
               </SongCard>
+              {changing && (
+                <>
+                  <p className="small">바꿀 곡의 링크를 붙여 넣어 주세요. 새 곡을 내기 전까지는 원래 곡이 그대로 있어요.</p>
+                  <AddSong
+                    code={code}
+                    flash={flash}
+                    replace={mine.id}
+                    onAdded={(s) => {
+                      setChanging(false);
+                      apply(s);
+                    }}
+                  />
+                </>
+              )}
             </>
           ) : (
             <>
