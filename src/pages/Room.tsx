@@ -476,14 +476,14 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
         </label>
         )}
       </div>}
-      {!locked && <p className="hint">곡이 이보다 많으면 한 사람당 한 곡은 남기고 무작위로 줄여요.</p>}
+      {!locked && <p className="hint">곡이 더 많으면 한 사람당 한 곡은 남기고 무작위로 줄여요</p>}
       <Hosts state={state} act={act} busy={busy} flash={flash} />
       {/* 링크에 넣을 열쇠는 방을 만든 기기나 진행자 링크를 연 기기에만 있다 */}
       {tokens.host(room.code) && <p className="hint">
         <button className="link" onClick={async () => (await copyText(hostLink(room.code))) && flash("호스트 링크를 복사했어요")}>
-          다른 기기에서 진행할 호스트 링크 복사하기
+          다른 기기에서 진행할 링크 복사하기
         </button>
-        <br />이 링크를 가진 사람은 누구나 방을 진행할 수 있어요. 친구에게는 참가 링크를 보내 주세요.
+        <br />이 링크를 가진 사람은 누구나 방을 진행할 수 있어요
       </p>}
       {state.canDelete && <DeleteRoom state={state} />}
     </div>
@@ -553,7 +553,7 @@ function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: bool
     setError("");
     api<Member[]>(`/rooms/${code}/members`, { room: code })
       .then((m) => !gone && setMembers(m))
-      .catch(() => !gone && setError("회원 목록을 불러오지 못했어요."));
+      .catch(() => !gone && setError("회원 목록을 불러오지 못했어요"));
     return () => {
       gone = true;
     };
@@ -566,7 +566,7 @@ function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: bool
 
   return (
     <div className="member-picker" ref={box} tabIndex={-1} role="group" aria-label="호스트로 추가할 회원">
-      <p className="hint">고른 사람도 이 방을 진행할 수 있어요.</p>
+      <p className="hint">고른 사람도 이 방을 진행할 수 있어요</p>
       {error && (
         <p className="error">
           {error}{" "}
@@ -604,7 +604,7 @@ function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: bool
               </label>
             </li>
           ))}
-          {shown.length === 0 && <li className="muted small member-none">찾는 회원이 없어요.</li>}
+          {shown.length === 0 && <li className="muted small member-none">찾는 회원이 없어요</li>}
         </ul>
       )}
       <div className="row wrap">
@@ -612,7 +612,7 @@ function MemberPicker({ code, busy, onAdd, onClose }: { code: string; busy: bool
           {chosen.length ? `${chosen.length}명을 호스트로 추가하기` : "추가할 사람을 골라 주세요"}
         </button>
         <button className="ghost" onClick={onClose}>
-          추가 안 하기
+          안 추가하기
         </button>
       </div>
     </div>

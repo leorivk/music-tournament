@@ -7,10 +7,6 @@ import { fillThumb } from "../thumb";
 export const originalLink = (s: Pick<Song, "platform" | "externalId" | "startSeconds">) =>
   s.platform === "youtube" ? `https://www.youtube.com/watch?v=${s.externalId}&t=${s.startSeconds}s` : `https://open.spotify.com/track/${s.externalId}`;
 
-export function PlatformBadge({ platform }: { platform: Song["platform"] }) {
-  return <span className="badge">{platform === "youtube" ? "YouTube" : "Spotify"}</span>;
-}
-
 export function SongCard({ song, children, tag, top }: { song: Song; children?: ReactNode; tag?: ReactNode; top?: boolean }) {
   return (
     <div className="song-card">
@@ -21,7 +17,6 @@ export function SongCard({ song, children, tag, top }: { song: Song; children?: 
         </div>
         <div className="song-sub">
           {song.artist && <span>{song.artist}</span>}
-          <PlatformBadge platform={song.platform} />
           {song.platform === "youtube" && song.startSeconds > 0 && <span>{fmtTime(song.startSeconds)}부터</span>}
         </div>
         {song.submitter && <div className="submitter">{song.submitter}</div>}

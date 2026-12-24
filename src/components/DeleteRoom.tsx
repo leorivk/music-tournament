@@ -40,10 +40,10 @@ export function DeleteRoom({ state }: { state: RoomState }) {
     <section className="delete-room">
       {open ? (
         <form className="danger-zone" onSubmit={submit}>
-          <h3>방 삭제</h3>
+          <h3>이 방 지우기</h3>
           {room.status === "playing" && <p className="error">지금 진행 중이에요. 지우면 같이 보던 사람들의 화면에서도 바로 사라져요.</p>}
           <p className="small">
-            곡 {room.entryCount}개, 참가자 {room.participantCount}명, 대진표가 모두 지워지고 되살릴 수 없어요.
+            곡 {room.entryCount}개와 {state.theme ? "점수" : "대진표"}가 모두 지워지고 되살릴 수 없어요.
             {state.playlists.some((p) => p.url) && " 이미 만든 플레이리스트는 스포티파이와 유튜브에 그대로 남아요."}
           </p>
           <label className="small">
@@ -58,17 +58,17 @@ export function DeleteRoom({ state }: { state: RoomState }) {
             </p>
           )}
           <div className="row wrap">
-            <button className="danger" disabled={busy || !sameTitle(typed, room.title)}>
-              {busy ? "지우는 중…" : "영구 삭제"}
+            <button type="button" disabled={busy} onClick={close}>
+              안 지우기
             </button>
-            <button type="button" className="ghost" disabled={busy} onClick={close}>
-              취소
+            <button className="danger" disabled={busy || !sameTitle(typed, room.title)}>
+              {busy ? "지우는 중…" : "이 방 지우기"}
             </button>
           </div>
         </form>
       ) : (
-        <button ref={openButton} className="danger" onClick={() => setOpen(true)}>
-          방 삭제
+        <button ref={openButton} className="ghost danger" onClick={() => setOpen(true)}>
+          이 방 지우기
         </button>
       )}
     </section>
