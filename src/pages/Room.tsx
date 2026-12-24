@@ -671,6 +671,7 @@ function MySongs({ state, act, code, flash, onAdded, onDraft }: { state: RoomSta
   const me = state.me!;
   const max = state.room.perPerson;
   const left = max - me.entries.length;
+  const onlyMe = state.participants.length > 1 && state.participants.every((p) => p.nickname === me.nickname || p.count >= max);
   // 뺀 곡은 잠깐 동안 그대로 다시 낼 수 있다
   const remove = async (s: Song) => {
     if (await act(`/entries/${s.id}`, undefined, "DELETE"))
@@ -680,7 +681,10 @@ function MySongs({ state, act, code, flash, onAdded, onDraft }: { state: RoomSta
     <section className="block my-songs">
       {left > 0 ? (
         <>
-          <h2>{me.entries.length ? `${left}곡 더 내 주세요` : `좋아하는 노래를 ${max === 1 ? "한 곡" : `${max}곡`} 내 주세요`}</h2>
+          <h2>
+            {onlyMe && "나만 남았어요. "}
+            {me.entries.length ? `${left}곡 더 내 주세요` : `${onlyMe ? "" : "좋아하는 노래를 "}${max === 1 ? "한 곡" : `${max}곡`} 내 주세요`}
+          </h2>
           <PasteHelp />
         </>
       ) : (
