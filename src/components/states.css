@@ -12,3 +12,5 @@
   border-radius: 9999px; background: var(--text); color: var(--bg); font-size: 0.875rem; font-weight: 700; white-space: nowrap; box-shadow: var(--shadow-heavy);
 }
 .lost button.link { color: var(--bg); font-weight: 700; padding: 0 0.5rem; white-space: nowrap; }
+/* 화면 전체가 이미 못 열었다고 말하고 있으면 위의 알림은 되풀이다 */
+body:has(.missing-note, .missing-figure) .lost { display: none; }
