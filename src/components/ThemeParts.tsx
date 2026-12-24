@@ -50,7 +50,8 @@ export function RatedDots({ rated, raters }: { rated: number; raters: number }) 
   );
 }
 
-export const REVEAL_MS = 900;
+/** 한 줄 여는 간격. 곡이 많으면 빨라져서 다 여는 데 9초를 넘지 않는다 */
+export const revealGap = (count: number) => Math.min(900, 7200 / Math.max(1, count));
 
 /**
  * 순위를 아래에서부터 한 줄씩 연다. 몇 줄까지 열렸는지 돌려준다.
@@ -64,7 +65,7 @@ export function useReveal(count: number, play: boolean): number {
       return;
     }
     // 1위 앞에서는 조금 더 기다린다
-    const wait = open === 0 ? 700 : open === count - 1 ? REVEAL_MS * 1.6 : REVEAL_MS;
+    const wait = open === 0 ? 700 : open === count - 1 ? 1400 : revealGap(count);
     if (open >= count) return;
     const t = window.setTimeout(() => setOpen((n) => n + 1), wait);
     return () => window.clearTimeout(t);
