@@ -54,7 +54,8 @@
 .tune-word { color: var(--text); font-weight: 700; }
 .contender-artist strong { color: var(--text); }
 .listen-settings { display: flex; flex-direction: column; gap: 1.25rem; }
-.listen-settings .start-field label { display: block; min-width: 0; font-weight: 700; }
-.listen-settings .start-field .ellipsis { display: block; }
+.listen-settings .start-field label { display: flex; flex-direction: row; gap: 0.35rem; min-width: 0; font-weight: 700; }
+.listen-settings .start-field .ellipsis { min-width: 0; }
+.listen-settings .start-field .nowrap { flex: none; color: var(--muted); font-weight: 400; }
 .listen-settings > label { max-width: 220px; }
 @media (max-width: 1023px) { .stage .clip-line { margin: -0.35rem 0; } }
