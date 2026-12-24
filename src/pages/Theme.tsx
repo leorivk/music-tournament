@@ -352,11 +352,11 @@ function Listen({ state, act, flash }: Props) {
             </div>
           ))}
         <RatedDots rated={song.rated} raters={song.raters} />
-        {state.me && !state.me.entries.length && <p className="muted small">이번 라운드에는 낸 곡이 없어요. 점수는 그대로 매길 수 있어요.</p>}
+        {state.me && !state.me.entries.length && scoreOf(song) === null && <p className="muted small top-gap">이번 라운드에는 낸 곡이 없어요. 점수는 그대로 매길 수 있어요.</p>}
       </section>
       {earlier.some((s) => !s.mine) && state.me && (
         <section className="card">
-          <h3>{missed ? `점수를 안 준 곡이 ${missed}곡 있어요` : "앞에 들은 곡"}</h3>
+          <h3>{missed ? `앞에서 점수를 안 준 곡이 ${missed}곡 있어요` : "앞에 들은 곡"}</h3>
           <p className="muted small">{missed ? "점수가 공개되기 전까지 매길 수 있어요." : "점수가 공개되기 전까지 고칠 수 있어요."}</p>
           <ul className="earlier">
             {[...earlier].reverse().map((s) => (

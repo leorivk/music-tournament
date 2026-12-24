@@ -110,8 +110,14 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
                   {s.winner && <span className="rr-win">+1승</span>}
                 </span>
                 <span className="rr-score">
-                  {fmtScore(s.average, digits)}
-                  {s.average === null ? <span className="sr-only">점수 없음</span> : <span className="unit">점</span>}
+                  {s.average === null ? (
+                    <span className="no-score">점수 없음</span>
+                  ) : (
+                    <>
+                      {fmtScore(s.average, digits)}
+                      <span className="unit">점</span>
+                    </>
+                  )}
                 </span>
               </>
             ) : (
