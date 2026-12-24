@@ -160,7 +160,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
   // 지금 할 일 하나만 도드라지게: 첫 곡 듣기 → 다음 곡 듣기 → 둘 중 하나 고르기
   const bothHeard = heard.a && heard.b;
   const listenNext: Side | null = playing.a || playing.b ? null : !heard.a ? "a" : !heard.b ? "b" : null;
-  const onArt = (side: Side, song: Song) => song.platform === "youtube" && !asked[side] && !heard[side];
+  const onArt = (side: Side, song: Song) => song.platform === "youtube" && !asked[side] && !heard[side] && !playerError[side];
   const last = !!round && match?.round === b.progress.length - 1;
 
   return (
@@ -210,6 +210,8 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                       onInfo={(info) => onInfo(side, song, info)}
                     />
                   </div>
+                  {/* 못 트는 곡은 까만 칸 대신 표지만 */}
+                  {playerError[side] && song.platform === "youtube" && song.thumbnail && <img className="dead-art" src={fillThumb(song.thumbnail)} alt="" />}
                   {/* 틀기 전에는 표지를 보여 준다. 표지를 눌러도 나온다 */}
                   {onArt(side, song) && (
                     <button className={`art-play${listenNext === side ? " next" : ""}`} onClick={() => playSide(side, true)} aria-label={`${song.title} 듣기`} style={song.thumbnail ? { backgroundImage: `url("${fillThumb(song.thumbnail)}")` } : undefined}>
