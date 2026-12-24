@@ -61,6 +61,10 @@ if (asked && !T) window.name = `as:${asked}`;
 if (asked && T && !localStorage.getItem("mt:role")) localStorage.setItem("mt:role", asked);
 const role = (): Role => T ? ((localStorage.getItem("mt:role") as Role) ?? "host") : (location.pathname.startsWith("/tv") ? "host" : ((window.name.match(/^as:(\w+)/)?.[1] as Role) ?? "host"));
 
+if (new URLSearchParams(location.search).get("play")) localStorage.setItem("mt:play", new URLSearchParams(location.search).get("play")!);
+/** ?play=quick 이면 한 곡에 20초, 참가자로 볼 때 진행도 빠르게 */
+const quick = () => localStorage.getItem("mt:play") === "quick";
+
 const fresh = (): Db => {
   const db = blank();
   if (T && role() === "host") return { ...db, none: true };
@@ -112,7 +116,7 @@ function tick(db: Db) {
       room.status === "collecting"
         ? gone > 14000 && !db.out
         : room.status === "playing" &&
-          (room.theme_phase === "pick" ? gone > 9000 && inRound(db).length >= all : room.theme_phase === "listen" ? gone > 20000 && !!e && db.ratings.filter((r) => r.entry_id === e.id).length >= all - 1 : gone > 20000);
+          (room.theme_phase === "pick" ? gone > 9000 && inRound(db).length >= all : room.theme_phase === "listen" ? gone > (quick() ? 6000 : 20000) && !!e && db.ratings.filter((r) => r.entry_id === e.id).length >= all - 1 : gone > (quick() ? 12000 : 20000));
     if (T && db.out) db.since = Math.max(db.since, Date.now() - 8000); // 들어오기 전에 진행이 지나가 버리지 않게
     else if (ready && room.status === "collecting") {
       room.status = "playing";
@@ -141,18 +145,17 @@ function tick(db: Db) {
   if (room.theme_phase === "listen") {
     const e = inRound(db)[room.theme_pos];
     here.forEach((b, i) => {
-      if (!e || gone < 5000 + i * 2600 || e.participant_id === b || db.ratings.some((r) => r.entry_id === e.id && r.participant_id === b)) return;
+      if (!e || gone < (quick() ? 1000 + i * 700 : 5000 + i * 2600) || e.participant_id === b || db.ratings.some((r) => r.entry_id === e.id && r.participant_id === b)) return;
       db.ratings.push({ entry_id: e.id, participant_id: b, score: 2 + ((e.id.charCodeAt(1) * 7 + e.id.charCodeAt(3) + i * 3) % 4) });
     });
   }
 }
 
 // 주소에 ?play=1을 붙이면 유튜브가 막힌 브라우저에서도 곡이 나오는 것처럼 시간이 간다 (화면 확인용)
-if (new URLSearchParams(location.search).get("play")) localStorage.setItem("mt:play", "1");
 function pretend(db: Db) {
   const { room } = db;
   if (!localStorage.getItem("mt:play") || !room.screen_at || room.theme_phase !== "listen") return;
-  const left = Math.max(0, (db.clip || 60) - (Date.now() - db.since) / 1000);
+  const left = Math.max(0, (quick() ? 20 : db.clip || 60) - (Date.now() - db.since) / 1000);
   room.screen_at = Date.now();
   room.screen_state = JSON.stringify({ at: stepKey(room.theme_round, room.theme_phase, room.theme_pos), song: { playing: left > 0, left, ended: left === 0, problem: false } });
 }
