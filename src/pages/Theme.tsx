@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { RoomState } from "../../shared/types";
-import { drawPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, SCORES, THEME_SHORT, type ThemeSong, type ThemeView } from "../../shared/theme";
+import { drawPrompt, MAX_ROUNDS, PROMPT_MAX, PROMPT_PACKS, SCORES, type ThemeSong, type ThemeView } from "../../shared/theme";
 import { copyText, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
 import { SongCard } from "../components/SongCard";
@@ -8,7 +8,7 @@ import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, revealGap, RoundRankin
 import { fillThumb } from "../thumb";
 import { AddSong, Confetti, JoinCard, Playlists, Settings, type Act } from "./Room";
 
-// 주제 음감회의 참가자 화면(주로 폰). 곡은 큰 화면(/tv/코드)에서 나오고, 여기서는 곡을 고르고 점수를 매긴다.
+// 주제 선곡의 참가자 화면(주로 폰). 곡은 큰 화면(/tv/코드)에서 나오고, 여기서는 곡을 고르고 점수를 매긴다.
 // 호스트에게는 아래에 넘기는 버튼이 붙는다.
 
 interface Props {
@@ -117,10 +117,10 @@ function Gathering({ state, act, busy, flash }: Props) {
                   </div>
                 </li>
                 <li>
-                  <h3>시작하기</h3>
-                  <p className="muted small">{enough ? `지금 ${people.length}명이에요. 다 왔으면 눌러 주세요. 첫 주제가 바로 나와요.` : "두 명이 모이면 시작할 수 있어요."}</p>
+                  <h3>다 모이면 시작</h3>
+                  <p className="muted small">{enough ? `지금 ${people.length}명이에요. 누르면 첫 주제가 바로 나와요.` : "두 명이 모이면 시작할 수 있어요."}</p>
                   <button className={enough ? "primary" : ""} disabled={busy || !enough} onClick={async () => (await saveDraft(act, draft)) && act("/start")}>
-                    {THEME_SHORT} 시작
+                    시작하기
                   </button>
                 </li>
               </ol>

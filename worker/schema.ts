@@ -49,7 +49,7 @@ const ALTERS = [
   "ALTER TABLE participants ADD COLUMN is_host INTEGER NOT NULL DEFAULT 0",
   // 회원 중에서 고른 호스트. 방에 참가하지 않은 사람도 될 수 있다. (위 is_host로 지정된 사람도 그대로 호스트다)
   "CREATE TABLE IF NOT EXISTS room_hosts (room_id TEXT NOT NULL, user_id TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (room_id, user_id))",
-  // 주제 음감회 방: 주제 목록(JSON), 지금 라운드·단계·몇 번째 곡인지. 예전 방은 모두 토너먼트로 남는다.
+  // 주제 선곡 방: 주제 목록(JSON), 지금 라운드·단계·몇 번째 곡인지. 예전 방은 모두 토너먼트로 남는다.
   "ALTER TABLE rooms ADD COLUMN mode TEXT NOT NULL DEFAULT 'tournament'",
   "ALTER TABLE rooms ADD COLUMN theme_prompts TEXT",
   "ALTER TABLE rooms ADD COLUMN theme_round INTEGER NOT NULL DEFAULT 0",

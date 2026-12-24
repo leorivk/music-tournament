@@ -5,7 +5,7 @@ export type Platform = "youtube" | "spotify";
 /** 곡 모으기 → 곡 공개 → 토너먼트 → 결과 */
 export type RoomStatus = "collecting" | "revealed" | "playing" | "finished";
 
-/** 토너먼트: 두 곡씩 붙여 한 곡을 뽑는다. 주제 음감회: 주제마다 한 곡씩 듣고 점수를 매긴다. */
+/** 토너먼트: 두 곡씩 붙여 한 곡을 뽑는다. 주제 선곡: 주제마다 한 곡씩 듣고 점수를 매긴다. */
 export type RoomMode = "tournament" | "theme";
 
 export interface RoomInfo {
@@ -119,7 +119,7 @@ export interface RoomState {
   /** 공개된 뒤에만 채워진다 */
   songs: Song[] | null;
   bracket: BracketData | null;
-  /** 주제 음감회 방에만 */
+  /** 주제 선곡 방에만 */
   theme: ThemeView | null;
   /** 호스트가 '곡 다시 받기'를 할 수 있는지 */
   canReopen: boolean;

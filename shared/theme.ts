@@ -1,11 +1,9 @@
-// 주제 음감회: 라운드마다 주제 하나에 각자 한 곡씩 내고, 한 곡씩 같이 듣고 1~5점을 매긴다.
+// 주제 선곡: 라운드마다 주제 하나에 각자 한 곡씩 내고, 한 곡씩 같이 듣고 1~5점을 매긴다.
 // 점수 계산과 주제 목록은 화면과 워커가 같이 쓴다.
 import type { Song } from "./types";
 
 /** 화면에 보이는 이 모드의 이름. 이름을 바꿀 땐 여기만 고치면 된다 */
-export const THEME_NAME = "주제 음감회";
-/** '음감회 시작', '음감회 중'처럼 짧게 부를 때 */
-export const THEME_SHORT = "음감회";
+export const THEME_NAME = "주제 선곡";
 
 /** 한 라운드 안의 단계: 곡 고르기 → 한 곡씩 듣기 → 라운드 결과 */
 export type ThemePhase = "pick" | "listen" | "result";

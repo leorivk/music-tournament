@@ -3,7 +3,7 @@ import { getPlatformProxy } from "wrangler";
 import type { RoomState, RoomSummary } from "../shared/types";
 import worker, { type Env } from "./index";
 
-// 주제 음감회: 여러 명이 실제 주소를 불러 한 판을 끝까지 한다. 이 컴퓨터 안의 임시 D1으로 돌리고, 유튜브는 흉내만 낸다.
+// 주제 선곡: 여러 명이 실제 주소를 불러 한 판을 끝까지 한다. 이 컴퓨터 안의 임시 D1으로 돌리고, 유튜브는 흉내만 낸다.
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
 let env: Env;
 type Headers = Record<string, string>;
@@ -56,7 +56,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   [host, jin, min, su] = [await user("호스트"), await user("진"), await user("민"), await user("수")];
-  code = (await ok("POST", "/rooms", host, { title: "겨울 음감회", mode: "theme" })).code;
+  code = (await ok("POST", "/rooms", host, { title: "겨울 선곡", mode: "theme" })).code;
   await ok("PATCH", `/rooms/${code}`, host, { prompts: ["첫 주제", "둘째 주제"] });
   await ok("POST", `/rooms/${code}/join`, jin, {});
   await ok("POST", `/rooms/${code}/join`, min, {});
@@ -300,6 +300,6 @@ test("방을 지우면 점수까지 지워진다", async () => {
   const id = (await env.DB.prepare("SELECT id FROM rooms WHERE code = ?").bind(code).first<{ id: string }>())!.id;
   const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS c FROM theme_ratings WHERE room_id = ?").bind(id).first<{ c: number }>())!.c;
   expect(await count()).toBe(1);
-  await ok("DELETE", `/rooms/${code}`, host, { confirmTitle: "겨울 음감회" });
+  await ok("DELETE", `/rooms/${code}`, host, { confirmTitle: "겨울 선곡" });
   expect(await count()).toBe(0);
 });

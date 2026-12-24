@@ -3,7 +3,7 @@ import { getPlatformProxy } from "wrangler";
 import type { RoomState } from "../shared/types";
 import worker, { type Env } from "./index";
 
-// 주제 음감회가 생기기 전(3번)의 DB에 있던 방이 새 코드에서도 그대로 열리는지
+// 주제 선곡이 생기기 전(3번)의 DB에 있던 방이 새 코드에서도 그대로 열리는지
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
 beforeAll(async () => {
   proxy = await getPlatformProxy<Env>({ persist: false });
