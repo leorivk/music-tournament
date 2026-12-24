@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { RoomState } from "../../shared/types";
 import { MAX_ROUNDS, PROMPT_MAX, SCORES, tidy, type ThemeSong, type ThemeView } from "../../shared/theme";
 import { api, copyText, fmtTime, inviteLink } from "../api";
@@ -206,16 +207,18 @@ function useAfterSave() {
 const same = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * 주제 개수를 정하고 하나씩 적는다. 손을 멈추거나 칸을 벗어나거나 개수를 바꾸면 바로 저장된다.
- * 진행 중에는 앞의 locked개를 못 고친다.
+ * 주제를 칸마다 하나씩 적는다. 칸 수가 곧 라운드 수이고, 칸마다 빼기, 아래에 추가 버튼이 있다.
+ * 손을 멈추거나 칸을 벗어나거나 칸을 더하고 빼면 바로 저장된다.
+ * 진행 중에는 앞의 locked개를 못 고치고, 지금 라운드의 칸은 못 뺀다.
  */
 function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = false, note }: { t: ThemeView; code: string; apply: (s: RoomState) => void; flash: (m: string) => void; flush: Flush; locked?: number; playing?: boolean; note?: string }) {
   const saved = t.prompts ?? [];
-  // 개수를 줄여도 적은 글은 rows에 남겨 두고, 다시 늘리면 보여 준다
   const [rows, setRows] = useState(saved);
-  const [count, setCount] = useState(saved.length);
+  // 글을 적어 둔 칸을 빼면 되돌릴 수 있게 기억한다. 맨 뒤가 마지막에 뺀 것
+  const [removed, setRemoved] = useState<{ at: number; text: string }[]>([]);
   const [justSaved, setJustSaved] = useState(false);
   const known = useRef(saved);
+  const sent = useRef("");
   const boxes = useRef<(HTMLTextAreaElement | null)[]>([]);
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
   const savedKey = JSON.stringify(saved);
@@ -225,11 +228,12 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
     const before = known.current;
     const now = JSON.parse(savedKey) as string[];
     known.current = now;
-    setRows((r) => Array.from({ length: Math.max(r.length, now.length) }, (_, i) => (r[i] === undefined || tidy(r[i]) === (before[i] ?? "") ? (now[i] ?? r[i]) : r[i])));
-    setCount((c) => (c === before.length ? now.length : c));
+    // 내가 방금 저장한 것이면 그 사이에 더 고친 칸이 있을 수 있으니 건드리지 않는다
+    if (savedKey === sent.current) return;
+    setRows((r) => Array.from({ length: r.length === before.length ? now.length : r.length }, (_, i) => (r[i] === undefined || tidy(r[i]) === (before[i] ?? "") ? (now[i] ?? r[i] ?? "") : r[i])));
   }, [savedKey]);
 
-  const wanted = (r = rows, c = count) => Array.from({ length: c }, (_, i) => (i < locked ? (saved[i] ?? "") : tidy(r[i] ?? "")));
+  const wanted = (r = rows) => r.map((p, i) => (i < locked ? (saved[i] ?? "") : tidy(p)));
   const latest = useRef(wanted());
   useEffect(() => {
     latest.current = wanted();
@@ -238,6 +242,7 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
     (queue.current = queue.current.then(async () => {
       const list = latest.current;
       if (same(list, known.current)) return true;
+      sent.current = JSON.stringify(list);
       try {
         apply(await api<RoomState>(`/rooms/${code}`, { body: { prompts: list }, method: "PATCH", room: code }));
         setJustSaved(true);
@@ -256,13 +261,31 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
 
   const set = (i: number, v: string) => {
     setJustSaved(false);
-    setRows((r) => Array.from({ length: Math.max(r.length, i + 1) }, (_, j) => (j === i ? v : (r[j] ?? ""))));
+    setRows((r) => r.map((p, j) => (j === i ? v : p)));
   };
-  const resize = (c: number) => {
+  /** 칸을 더하거나 뺀 목록을 바로 화면에 올리고 저장한다 */
+  const change = (next: string[]) => {
     setJustSaved(false);
-    setCount(c);
-    latest.current = wanted(rows, c);
+    // 휴대폰은 누른 그 순간에 칸으로 옮겨야 자판이 올라온다
+    flushSync(() => setRows(next));
+    latest.current = wanted(next);
     void save();
+  };
+  const add = () => {
+    change([...rows, ""]);
+    boxes.current[rows.length]?.focus();
+  };
+  const remove = (i: number) => {
+    const text = tidy(rows[i]);
+    if (text) setRemoved((r) => [...r, { at: i, text }]);
+    change(rows.filter((_, j) => j !== i));
+  };
+  const last = removed.at(-1);
+  const undo = () => {
+    if (!last) return;
+    setRemoved((r) => r.slice(0, -1));
+    const at = Math.max(first, Math.min(last.at, rows.length));
+    change([...rows.slice(0, at), last.text, ...rows.slice(at)]);
   };
   const leave = (i: number) => {
     // 모두가 보고 있는 주제는 비울 수 없어 원래대로 돌린다
@@ -275,26 +298,13 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
     const timer = setTimeout(() => void save(), 800);
     return () => clearTimeout(timer);
   }, [rows]);
-  const least = Math.max(1, locked, playing ? t.round + 1 : 0);
-  const kept = rows.slice(count).filter((r) => tidy(r)).length;
+  /** 여기부터 뺄 수 있다 */
+  const first = Math.max(locked, playing ? t.round + 1 : 0);
+  const full = rows.length >= MAX_ROUNDS;
   return (
     <div className="prompt-editor">
-      <div className="count">
-        <span id="prompt-count">주제 개수</span>
-        <div className="stepper" role="group" aria-labelledby="prompt-count">
-          <button type="button" disabled={count <= least} onClick={() => resize(count - 1)} aria-label="하나 줄이기">
-            −
-          </button>
-          <output aria-live="polite">{count}</output>
-          <button type="button" disabled={count >= MAX_ROUNDS} onClick={() => resize(count + 1)} aria-label="하나 늘리기">
-            +
-          </button>
-        </div>
-        {note && <span className="muted small">{note}</span>}
-      </div>
-      {kept > 0 && <p className="muted small">줄이면서 뺀 주제 {kept}개는 개수를 다시 늘리면 돌아와요.</p>}
       <ol>
-        {Array.from({ length: count }, (_, i) =>
+        {rows.map((row, i) =>
           i < locked ? (
             <li key={i} className="locked">
               <p>{saved[i]}</p>
@@ -310,9 +320,9 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
                   el.style.height = `${el.scrollHeight}px`;
                 }}
                 rows={1}
-                value={rows[i] ?? ""}
+                value={row}
                 maxLength={PROMPT_MAX}
-                enterKeyHint={i + 1 < count ? "next" : "done"}
+                enterKeyHint={i + 1 < rows.length ? "next" : "done"}
                 placeholder={i === 0 ? "예: 비 오는 날 듣고 싶은 곡" : "비워 두면 자동으로 나와요"}
                 aria-label={`${i + 1}번째 주제`}
                 onChange={(e) => set(i, e.target.value.replace(/\n/g, " "))}
@@ -320,14 +330,36 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                   e.preventDefault();
-                  if (i + 1 < count) boxes.current[i + 1]?.focus();
+                  if (i + 1 < rows.length) boxes.current[i + 1]?.focus();
                   else e.currentTarget.blur();
                 }}
               />
+              {i >= first && rows.length > 1 && (
+                <button type="button" className="ghost remove" onClick={() => remove(i)} aria-label={`${i + 1}번째 주제 빼기`}>
+                  빼기
+                </button>
+              )}
             </li>
           ),
         )}
       </ol>
+      {last && !full && (
+        <p className="undo small">
+          <span className="ellipsis">‘{last.text}’</span>
+          <span className="nowrap">뺐어요.</span>
+          <button type="button" className="link" onClick={undo}>
+            되돌리기
+          </button>
+        </p>
+      )}
+      <div className="row wrap">
+        {full ? <span className="muted">주제는 {MAX_ROUNDS}개까지 넣을 수 있어요</span> : (
+          <button type="button" onClick={add}>
+            주제 추가
+          </button>
+        )}
+        {note && <span className="muted small">{note}</span>}
+      </div>
       <p className="muted small" role="status">
         {justSaved && same(wanted(), saved) ? "저장했어요" : "적으면 바로 저장돼요"}
       </p>
