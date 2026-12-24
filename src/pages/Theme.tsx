@@ -538,7 +538,7 @@ function RoundResult({ state, opened }: Props & { opened: boolean }) {
     <>
       <section className="prompt-block">
         <RoundLabel t={t} extra="결과" />
-        <p className="listen-prompt">{result.prompt}</p>
+        <h2 className="result-prompt">{result.prompt}</h2>
       </section>
       {opened ? (
         <>

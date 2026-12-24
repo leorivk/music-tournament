@@ -710,7 +710,7 @@ export function PasteHelp() {
       <a className="text-link" href="https://open.spotify.com/search" target="_blank" rel="noreferrer">
         스포티파이
       </a>
-      에서 곡의 공유 링크를 복사해 오세요
+      에서 공유 링크를 복사해 오세요
     </p>
   );
 }

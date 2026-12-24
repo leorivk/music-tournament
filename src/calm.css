@@ -4,6 +4,7 @@
 .status-collecting, .status-revealed, .status-playing { color: var(--text); }
 .song-tag.top, .track-no.top, .last-winner strong, .host-tag, .round-line, .rr-win, .now-tag { color: var(--text); }
 .round-ranking li.win .rr-rank, .round-ranking li.win .rr-score, .standings li.top .st-rank, .standings li.top .st-wins { color: var(--text); }
+.champion-badge { background: var(--text); color: var(--bg); }
 .side-room.active .side-room-title { color: var(--text); }
 .bracket-match.current { box-shadow: 0 0 0 1px var(--text) inset; }
 .pickers li.in .tick, .people li.full .tick, .todo > li.done::before { background: var(--text); }
