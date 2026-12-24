@@ -140,12 +140,11 @@ export function Standings({ rows }: { rows: ThemeStanding[] }) {
 /** 우승한 사람들. 아무도 점수를 안 매겼으면 없다 */
 export const winnersOf = (t: ThemeView) => t.standings.filter((s) => s.rank === 1 && s.points > 0);
 
-/** 오늘 가장 높은 점수를 받은 곡 */
-export function bestSong(t: ThemeView) {
-  return t.results
-    .flatMap((r) => r.songs)
-    .filter((s) => s.average !== null)
-    .sort((a, b) => b.average! - a.average! || b.rated - a.rated)[0];
+/** 오늘 가장 높은 점수를 받은 곡. 같은 점수면 여럿이다 */
+export function bestSongs(t: ThemeView) {
+  const rated = t.results.flatMap((r) => r.songs).filter((s) => s.average !== null);
+  const top = Math.max(...rated.map((s) => s.average!));
+  return rated.filter((s) => top - s.average! < 1e-9);
 }
 
 /** 이 화면을 보고 있는 동안 듣기에서 결과로 넘어왔는지. 새로 연 화면이면 false */

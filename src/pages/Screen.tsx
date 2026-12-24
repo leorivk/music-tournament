@@ -3,7 +3,7 @@ import type { RoomState } from "../../shared/types";
 import { api, ApiError, fmtTime } from "../api";
 import { LineFigure } from "../components/LineFigure";
 import { toggleFullscreen } from "../components/Stage";
-import { bestSong, fmtScore, Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
+import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
 import { ignoreShortcut } from "../keys";
 import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
 import { Link } from "../router";
@@ -264,23 +264,23 @@ function Result({ state, revealing }: { state: RoomState; revealing: boolean }) 
 function Final({ state, celebrate }: { state: RoomState; celebrate: boolean }) {
   const t = state.theme!;
   const winners = winnersOf(t);
-  const best = bestSong(t);
+  const best = bestSongs(t);
   return (
     <div className="tv-final">
       {celebrate && winners.length > 0 && <Confetti />}
       <div>
         <p className="tv-eyebrow">{winners.length > 1 ? "오늘의 공동 우승" : "오늘의 우승"}</p>
-        <h1 className="tv-winner">{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</h1>
+        <h1 className={`tv-winner${winners.length > 2 ? " several" : ""}`}>{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</h1>
         <Standings rows={t.standings} />
       </div>
-      {best && (
+      {best.length > 0 && (
         <div className="tv-best">
-          {best.thumbnail && <img src={fillThumb(best.thumbnail)} alt="" />}
-          <p className="tv-count">오늘 가장 높은 점수를 받은 곡</p>
-          <p className="tv-best-title">{best.title}</p>
+          {best[0].thumbnail && <img src={fillThumb(best[0].thumbnail)} alt="" />}
+          <p className="tv-count">오늘 가장 높은 점수를 받은 곡{best.length > 1 && ` ${best.length}개`}</p>
+          <p className="tv-best-title">{best.map((s) => s.title).join(", ")}</p>
           <p className="tv-artist">
-            {best.artist && `${best.artist} · `}
-            {best.submitter} · {fmtScore(best.average)}점
+            {best.length === 1 && best[0].artist && `${best[0].artist} · `}
+            {best.map((s) => s.submitter).join(", ")} · {fmtScore(best[0].average)}점
           </p>
         </div>
       )}
