@@ -164,10 +164,10 @@ function Pick({ state }: { state: RoomState }) {
     <div className="tv-pick">
       <div className="tv-pick-head">
         <p className="tv-eyebrow">
-          라운드 {t.round + 1} / {t.rounds} 주제
+          라운드 {t.round + 1} / {t.rounds}
         </p>
         <div className="tv-late">
-          <p className="tv-lead">늦게 왔다면 찍고 들어와요</p>
+          <p className="tv-lead">늦게 온 사람은 여기로 들어와요</p>
           <Qr text={inviteLink(state.room.code)} label="참가 QR 코드" />
         </div>
       </div>
