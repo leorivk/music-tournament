@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 type Props = {
   name: "query" | "riffle" | "slow" | "turntable";
   className: string;
-  /** 그림을 못 받았을 때 대신 보여 줄 것 */
+  /** 그림을 못 받았을 때 대신 보여 줄 것. 없으면 아래 글만 남는다 */
   fallback: React.ReactNode;
   children?: React.ReactNode;
 };
@@ -35,7 +35,7 @@ export function LineFigure({ name, className, fallback, children }: Props) {
     };
   }, [name]);
 
-  if (failed) return <>{fallback}</>;
+  if (failed) return <>{fallback ?? children}</>;
   return (
     <>
       <div className={`line-figure ${className}`} aria-hidden>

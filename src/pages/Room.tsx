@@ -765,8 +765,12 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
 
   // 링크를 붙여 넣으면 잠깐 뒤 자동으로 곡 정보를 불러온다
   useEffect(() => {
+    // 끊겼다가 다시 찾아보는 동안에는 알림을 그대로 둔다
+    const retrying = cutOff.current && lastUrl.current === url;
+    lastUrl.current = url;
     setPreview(null);
-    setError("");
+    setLoading(false);
+    if (!retrying) setError("");
     cutOff.current = false;
     setWords("");
     setConfirmed(false);
@@ -775,13 +779,15 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
     const v = url.trim();
     if (!v) return;
     let cancelled = false;
+    let later = 0;
     const t = window.setTimeout(async () => {
       if (!/https?:|spotify:|\.(com|be|link)\b/i.test(v)) return setWords(v);
-      setLoading(true);
+      setLoading(!retrying);
       try {
         const p = await api<LinkPreview>(`/rooms/${code}/preview`, { body: { url: v, replace }, part: code });
         if (cancelled) return;
         setPreview(p);
+        setError("");
         setStartText(p.startSeconds ? fmtTime(p.startSeconds) : "");
         if (p.platform === "youtube") {
           setPlayCheck("checking");
@@ -795,6 +801,7 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
       } catch (err) {
         if (cancelled) return;
         cutOff.current = err instanceof ApiError && err.status === 0;
+        if (cutOff.current) later = window.setTimeout(() => setAgain((n) => n + 1), 3000);
         setError(cutOff.current ? "인터넷이 끊겼어요. 연결되면 이어서 찾아볼게요" : (err as Error).message);
       } finally {
         if (!cancelled) setLoading(false);
@@ -803,11 +810,13 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
     return () => {
       cancelled = true;
       window.clearTimeout(t);
+      window.clearTimeout(later);
     };
   }, [url, code, replace, theme, mine, again]);
 
   // 끊긴 사이에 붙여 넣은 링크는 연결이 돌아오면 다시 찾아본다
   const cutOff = useRef(false);
+  const lastUrl = useRef("");
   const lost = useLost();
   const lookAgain = useCallback(() => {
     if (cutOff.current) setAgain((n) => n + 1);

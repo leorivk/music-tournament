@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { flushSync } from "react-dom";
 import type { RoomState } from "../../shared/types";
 import { MAX_ROUNDS, PROMPT_MAX, SCORES, tidy, type ThemeSong, type ThemeView } from "../../shared/theme";
-import { api, fmtTime, sendLink, SHARES } from "../api";
+import { api, ApiError, fmtTime, sendLink, SHARES } from "../api";
 import { Dock } from "../components/Dock";
 import { Go } from "../components/Go";
 import { InviteButton } from "../components/Invite";
@@ -48,6 +48,8 @@ export function ThemeRoom(props: Props) {
   const [draft, setDraft] = useState(false);
   const status = state.room.status;
   // 단계가 바뀌면 새 화면의 맨 위부터 보인다
+  // 단계마다 새로 만들어지는 버튼 줄이 아니라 여기서 재야, 단계가 바뀐 직후에도 쉰다
+  const moved = useJustMoved(t.at);
   const scene = status === "playing" ? `${t.round}:${t.phase}` : status;
   useEffect(() => {
     if (lastScene?.code === props.code && lastScene.scene !== scene) window.scrollTo(0, 0);
@@ -63,7 +65,7 @@ export function ThemeRoom(props: Props) {
       </div>
       {/* 아래에 붙는 것은 떠오르는 움직임 밖에 둔다. 안에 있으면 버튼이 잠깐 위로 튄다 */}
       {late && <Join state={state} act={act} note={late} />}
-      {state.isHost ? <HostSteps {...props} opened={opened} draft={draft} key={`steps:${t.round}:${t.phase}`} /> : t.phase === "listen" && <RateDock state={state} rating={rating} />}
+      {state.isHost ? <HostSteps {...props} opened={opened} draft={draft} moved={moved} key={`steps:${t.round}:${t.phase}`} /> : t.phase === "listen" && <RateDock state={state} rating={rating} />}
     </>
   );
 }
@@ -207,8 +209,8 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
   // 글을 적어 둔 칸을 빼면 되돌릴 수 있게 기억한다. 맨 뒤가 마지막에 뺀 것
   const [removed, setRemoved] = useState<{ at: number; text: string }[]>([]);
   const [justSaved, setJustSaved] = useState(false);
-  // 저장하지 못한 채로 화면에만 있는 주제가 있는지
-  const [unsaved, setUnsaved] = useState(false);
+  // 저장하지 못한 채로 화면에만 있는 주제가 있으면 그 까닭
+  const [unsaved, setUnsaved] = useState("");
   const known = useRef(saved);
   const sent = useRef("");
   const boxes = useRef<(HTMLTextAreaElement | null)[]>([]);
@@ -233,15 +235,18 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
   const save = () =>
     (queue.current = queue.current.then(async () => {
       const list = latest.current;
-      if (same(list, known.current)) return true;
+      if (same(list, known.current)) {
+        setUnsaved("");
+        return true;
+      }
       sent.current = JSON.stringify(list);
       try {
         apply(await api<RoomState>(`/rooms/${code}`, { body: { prompts: list }, method: "PATCH", room: code }));
         setJustSaved(true);
-        setUnsaved(false);
+        setUnsaved("");
         return true;
-      } catch {
-        setUnsaved(true);
+      } catch (err) {
+        setUnsaved(err instanceof ApiError && err.status ? err.message : "아직 저장하지 못했어요");
         return false;
       }
     }));
@@ -365,7 +370,7 @@ function PromptEditor({ t, code, apply, flash, flush, locked = 0, playing = fals
       </div>
       {unsaved ? (
         <p className="error unsaved" role="alert">
-          아직 저장하지 못했어요
+          {unsaved}
           <button type="button" className="link" onClick={() => void save()}>
             다시 저장하기
           </button>
@@ -768,12 +773,11 @@ function OpenScreen({ code, title, flash }: { code: string; title: string; flash
   );
 }
 
-function HostSteps({ state, act, busy, flash, opened, draft }: Props & { opened: boolean; draft: boolean }) {
+function HostSteps({ state, act, busy, flash, opened, draft, moved }: Props & { opened: boolean; draft: boolean; moved: boolean }) {
   const t = state.theme!;
   const left = useLeft(t);
   const next: Next = draft ? { ...nextStep(state, opened, left), ready: false, blocked: true, screenOff: undefined, note: "붙여 넣은 곡을 먼저 내 주세요" } : nextStep(state, opened, left);
   const [turnOn, setTurnOn] = useState(false);
-  const moved = useJustMoved(t.at);
   const step = (s: string) => act("/step", { step: s, at: t.at });
   const first = t.phase === "pick" && t.round === 0;
   // 큰 화면이 켜지면 켜는 법 창은 할 일을 다 했다

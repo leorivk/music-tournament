@@ -208,7 +208,7 @@ button.left { align-self: flex-start; }
 }
 .contender .song-sub { font-size: clamp(0.9rem, 1.3vw, 1.125rem); margin-top: 0.35rem; }
 .contender-actions { margin-top: auto; }
-.contender-actions button { font-size: clamp(1rem, 1.4vw, 1.25rem); min-height: 56px; }
+.contender-actions button, .contender-actions .button { font-size: clamp(1rem, 1.4vw, 1.25rem); min-height: 56px; }
 .player-frame { border-radius: 6px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
 .player-frame.spotify { background: var(--card); display: flex; align-items: center; padding: 0 0.75rem; }
 .player-frame.spotify .player { height: 152px; }

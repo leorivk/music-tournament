@@ -16,7 +16,10 @@ declare global {
 /** 플레이어 스크립트를 받는다. 못 받거나 너무 늦으면 실패로 끝내고, 다음에 부르면 처음부터 다시 받는다 */
 function once(src: string, arm: (ready: (api: any) => void) => void): () => Promise<any> {
   let p: Promise<any> | null = null;
+  // 너무 늦게 와서 실패로 끝낸 뒤에라도 왔으면, 다음에는 이것을 쓴다
+  let got: any = null;
   return () =>
+    got ? Promise.resolve(got) :
     (p ??= new Promise<any>((resolve, reject) => {
       const s = document.createElement("script");
       const fail = () => {
@@ -27,6 +30,7 @@ function once(src: string, arm: (ready: (api: any) => void) => void): () => Prom
       const timer = window.setTimeout(fail, 12_000);
       arm((api) => {
         window.clearTimeout(timer);
+        got = api;
         resolve(api);
       });
       s.src = src;

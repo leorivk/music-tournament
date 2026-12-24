@@ -27,6 +27,11 @@ function useInvite(code?: string): Invite {
   }, [code]);
   useEffect(() => void load(), [load]);
   useRetry(load);
+  useEffect(() => {
+    if (invite !== "lost") return;
+    const timer = window.setInterval(load, 3000);
+    return () => window.clearInterval(timer);
+  }, [invite, load]);
   return invite;
 }
 
