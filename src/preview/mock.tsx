@@ -81,8 +81,11 @@ function tick(db: Db) {
   if (room.theme_phase === "pick")
     BOTS.forEach((b, i) => {
       if (gone < 3000 + i * 2500 || inRound(db).some((e) => e.participant_id === b)) return;
-      const [id, title, artist] = SONGS[(room.theme_round * BOTS.length + i) % SONGS.length];
-      if (!db.entries.some((e) => e.id === id)) db.entries.push({ id, participant_id: b, round: room.theme_round, play_order: null, song: song(id, title, artist) });
+      const from = room.theme_round * BOTS.length + i;
+      const free = SONGS.map((_, k) => SONGS[(from + k) % SONGS.length]).find((s) => !db.entries.some((e) => e.id === s[0]));
+      if (!free) return;
+      const [id, title, artist] = free;
+      db.entries.push({ id, participant_id: b, round: room.theme_round, play_order: null, song: song(id, title, artist) });
     });
   if (room.theme_phase === "listen") {
     const e = inRound(db)[room.theme_pos];
@@ -110,7 +113,7 @@ function state(db: Db): RoomState {
     theme: themeView(room, db.entries, all, db.ratings, "me", true, (e) => e.song),
     canReopen: false,
     playlists: [],
-    playlistOptions: null,
+    playlistOptions: { spotify: "notConnected", youtube: "notConnected" },
   };
 }
 
