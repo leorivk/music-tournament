@@ -29,7 +29,7 @@ let lastScene: { code: string; scene: string } | null = null;
 export function ThemeRoom(props: Props) {
   const { state, act, busy } = props;
   const t = state.theme!;
-  const revealing = useJustRevealed(t);
+  const opened = useOpened(t, useJustRevealed(t));
   const status = state.room.status;
   // 단계가 바뀌면 새 화면의 맨 위부터 보인다
   const scene = status === "playing" ? `${t.round}:${t.phase}` : status;
@@ -42,13 +42,35 @@ export function ThemeRoom(props: Props) {
   return (
     <>
       <div className="theme-body" key={`${t.round}:${t.phase}`}>
-        {!state.me && <JoinCard act={act} busy={busy} note="지금 들어와도 점수를 매기고 다음 주제부터 곡을 낼 수 있어요." />}
-        {t.phase === "pick" ? <Pick {...props} /> : t.phase === "listen" ? <Listen {...props} /> : <RoundResult {...props} revealing={revealing} />}
+        {!state.me && lateNote(t) && <JoinCard act={act} busy={busy} note={lateNote(t)} />}
+        {t.phase === "pick" ? <Pick {...props} /> : t.phase === "listen" ? <Listen {...props} /> : <RoundResult {...props} opened={opened} />}
       </div>
       {/* 떠오르는 움직임 밖에 둔다. 안에 있으면 아래에 붙은 버튼이 잠깐 위로 튄다 */}
-      {state.isHost && <HostSteps {...props} key={`steps:${t.round}:${t.phase}`} />}
+      {state.isHost && <HostSteps {...props} opened={opened} key={`steps:${t.round}:${t.phase}`} />}
     </>
   );
+}
+
+/** 늦게 온 사람이 지금 들어오면 무엇부터 할 수 있는지. 더 할 게 없으면 빈 글 */
+function lateNote(t: ThemeView): string {
+  if (t.phase === "pick") return "들어오면 이번 주제부터 바로 곡을 낼 수 있어요.";
+  const more = t.round + 1 < t.rounds;
+  if (t.phase === "listen") return more ? "들어오면 바로 점수를 매길 수 있어요. 곡은 다음 주제부터 내요." : "마지막 라운드예요. 들어오면 점수를 매길 수 있어요.";
+  return more ? "들어오면 다음 주제부터 곡을 낼 수 있어요." : "";
+}
+
+/** 폰이 먼저 결과를 말해 버리지 않게, 큰 화면에서 순위가 다 열릴 때까지는 false */
+function useOpened(t: ThemeView, revealing: boolean): boolean {
+  const key = `${t.round}:${t.phase}`;
+  const [done, setDone] = useState("");
+  const count = t.phase === "result" ? (t.results[t.results.length - 1]?.songs.length ?? 0) : 0;
+  useEffect(() => {
+    if (!revealing) return setDone("");
+    const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setDone(key), quick ? 1500 : 2600 + count * revealGap(count));
+    return () => window.clearTimeout(timer);
+  }, [revealing, key, count]);
+  return !revealing || done === key;
 }
 
 // ---------------------------------------------------------------- 시작 전
@@ -57,93 +79,103 @@ function Gathering({ state, act, busy, flash }: Props) {
   const { room, isHost, me } = state;
   const t = state.theme!;
   const people = state.participants;
-  const [open, setOpen] = useState(false);
+  const enough = people.length >= 2;
   const invite = async () => (await copyText(inviteLink(room.code))) && flash("참가 링크를 복사했어요. 친구들에게 보내 주세요");
   const minutes = room.clipSeconds ? Math.max(5, Math.round((t.rounds * people.length * (room.clipSeconds + 20) + t.rounds * 180) / 300) * 5) : 0;
   return (
-    <>
-      {isHost && (
-        <section className="card host-bar">
-          <div className="row between wrap">
-            <div>
-              <div className="eyebrow">호스트</div>
-              <div>{people.length < 2 ? "두 명 이상 들어오면 시작할 수 있어요." : `${people.length}명 들어왔어요. 큰 화면을 켜고 시작해요.`}</div>
-            </div>
-            <div className="row wrap host-actions">
-              <button className={people.length < 2 ? "primary" : ""} onClick={invite}>
-                참가 링크 복사
-              </button>
-              <button className={people.length < 2 ? "" : "primary"} disabled={busy || people.length < 2} onClick={() => act("/start")}>
-                음감회 시작
-              </button>
-              <button className="ghost" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-                {open ? "설정 닫기" : "설정"}
-              </button>
-            </div>
-          </div>
-          {open && <Settings state={state} act={act} busy={busy} flash={flash} />}
-        </section>
-      )}
-      <div className="collect-cols">
-        <div className="theme-col">
-          {!me && <JoinCard act={act} busy={busy} note="주제마다 한 곡씩 내고, 다 같이 들으며 점수를 매겨요." />}
-          {isHost && (
+    <div className="collect-cols">
+      <div className="theme-col">
+        {!me && <JoinCard act={act} busy={busy} note="주제마다 한 곡씩 내고, 다 같이 들으며 점수를 매겨요." />}
+        {isHost ? (
+          <>
             <section className="card">
-              <h2>큰 화면</h2>
-              <p className="muted small top-gap">TV나 노트북에서 이 주소를 열면 곡이 거기서 나와요. 로그인은 필요 없어요.</p>
-              <p className="screen-url">
-                {location.host}
-                <wbr />
-                <span className="nowrap">/tv/{room.code}</span>
-              </p>
-              <div className="row wrap">
-                <a className="button" href={`/tv/${room.code}`} target="_blank" rel="noreferrer">
-                  이 기기에서 열기
-                </a>
-                <button className="ghost" onClick={async () => (await copyText(screenLink(room.code))) && flash("큰 화면 주소를 복사했어요")}>
-                  주소 복사
-                </button>
-              </div>
+              <h2>이 순서대로 준비해요</h2>
+              <ol className="todo">
+                <li>
+                  <h3>친구 부르기</h3>
+                  <p className="muted small">링크를 보내거나, 큰 화면에 뜨는 QR 코드를 찍게 해 주세요.</p>
+                  <button className={enough ? "" : "primary"} onClick={invite}>
+                    참가 링크 복사
+                  </button>
+                </li>
+                <li>
+                  <h3>큰 화면 켜기</h3>
+                  <p className="muted small">노래는 큰 화면에서만 나와요. TV나 노트북에서 이 주소를 열어 주세요. 로그인은 필요 없어요.</p>
+                  <p className="screen-url">
+                    {location.host}
+                    <wbr />
+                    <span className="nowrap">/tv/{room.code}</span>
+                  </p>
+                  <div className="row wrap">
+                    <a className="button" href={`/tv/${room.code}`} target="_blank" rel="noreferrer">
+                      이 기기에서 열기
+                    </a>
+                    <button className="ghost" onClick={async () => (await copyText(screenLink(room.code))) && flash("큰 화면 주소를 복사했어요")}>
+                      주소 복사
+                    </button>
+                  </div>
+                </li>
+                <li>
+                  <h3>시작하기</h3>
+                  <p className="muted small">{enough ? `지금 ${people.length}명이에요. 다 왔으면 눌러 주세요. 첫 주제가 바로 나와요.` : "두 명이 모이면 시작할 수 있어요."}</p>
+                  <button className={enough ? "primary" : ""} disabled={busy || !enough} onClick={() => act("/start")}>
+                    음감회 시작
+                  </button>
+                </li>
+              </ol>
             </section>
-          )}
-          {isHost ? (
             <section className="card">
-              <details>
+              <h2>바꾸고 싶을 때만</h2>
+              <p className="muted small">그대로 시작해도 돼요.</p>
+              <details className="fold">
                 <summary>
-                  주제 {t.rounds}개{minutes > 0 && people.length > 1 && <span className="muted"> · 약 {minutes}분</span>}
+                  주제 {t.rounds}개 보고 고치기{minutes > 0 && enough && <span className="muted"> · 약 {minutes}분</span>}
                 </summary>
                 <PromptEditor t={t} act={act} busy={busy} flash={flash} />
               </details>
-              <p className="hint">주제는 라운드가 시작될 때 하나씩 공개돼요. 여기를 열면 미리 보고 고칠 수 있어요.</p>
+              <details className="fold">
+                <summary>
+                  듣는 시간, 호스트 추가 <span className="muted"> · 지금은 한 곡에 {room.clipSeconds ? `${room.clipSeconds}초` : "끝까지"}</span>
+                </summary>
+                <Settings state={state} act={act} busy={busy} flash={flash} />
+              </details>
             </section>
-          ) : (
-            me && (
-              <section className="card stack">
-                <h2>곧 시작해요</h2>
-                <p className="muted small">호스트가 시작하면 첫 주제가 나와요. 주제에 어울리는 곡 하나를 골라 유튜브나 스포티파이 링크로 내면 돼요.</p>
-              </section>
-            )
-          )}
-        </div>
-        <section className="card">
-          <h2>들어온 사람 {people.length}명</h2>
-          <ul className="people">
-            {people.map((p) => (
-              <li key={p.nickname}>
-                {p.nickname}
-                {p.realName && <span className="real">{p.realName}</span>}
-                {p.role && <span className="host-tag">호스트</span>}
-              </li>
-            ))}
-          </ul>
-          {!isHost && (
-            <button className="invite-button" onClick={invite}>
-              참가 링크 복사
-            </button>
-          )}
-        </section>
+          </>
+        ) : (
+          <section className="card">
+            {me && (
+              <>
+                <h2>들어왔어요. 곧 시작해요</h2>
+                <p className="muted small">지금은 기다리면 돼요. 호스트가 시작하면 이 화면에 첫 주제가 나와요.</p>
+              </>
+            )}
+            {!me && <h2>이렇게 해요</h2>}
+            <ol className="todo plain">
+              <li>주제에 어울리는 곡을 하나 골라 유튜브나 스포티파이 링크로 내요</li>
+              <li>큰 화면에서 나오는 곡을 다 같이 들어요</li>
+              <li>곡마다 폰에서 1점부터 5점까지 매겨요</li>
+            </ol>
+          </section>
+        )}
       </div>
-    </>
+      <section className="card">
+        <h2>들어온 사람 {people.length}명</h2>
+        <ul className="people">
+          {people.map((p) => (
+            <li key={p.nickname}>
+              {p.nickname}
+              {p.realName && <span className="real">{p.realName}</span>}
+              {p.role && <span className="host-tag">호스트</span>}
+            </li>
+          ))}
+        </ul>
+        {!isHost && me && (
+          <button className="invite-button" onClick={invite}>
+            참가 링크 복사
+          </button>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -165,6 +197,7 @@ function PromptEditor({ t, act, busy, flash, locked = 0 }: { t: ThemeView; act: 
   const dirty = filled.join("\n") !== savedKey;
   return (
     <div className="prompt-editor">
+      <p className="muted small">'다시 뽑기'와 '라운드 추가'는 여기서 고른 묶음에서 뽑아요.</p>
       <div className="packs" role="group" aria-label="새로 뽑을 주제 묶음">
         {[undefined, ...PROMPT_PACKS.map((p) => p.name)].map((name) => (
           <button key={name ?? "all"} type="button" className="small" aria-pressed={pack === name} onClick={() => setPack(name)}>
@@ -226,40 +259,49 @@ function RoundLabel({ t, extra }: { t: ThemeView; extra?: string }) {
 function Pick({ state, act, flash, code, apply }: Props) {
   const t = state.theme!;
   const mine = state.me?.entries[0];
+  const left = state.participants.length - t.submitted;
   return (
     <>
       <section className="prompt-block">
-        <RoundLabel t={t} />
+        <RoundLabel t={t} extra="주제" />
         <Prompt text={t.prompt ?? ""} />
       </section>
       {state.me && (
         <section className="card stack">
           {mine ? (
             <>
-              <SongCard song={mine}>
-                <button className="ghost" onClick={() => act(`/entries/${mine.id}`, undefined, "DELETE")}>
-                  바꾸기
-                </button>
-              </SongCard>
               <LineFigure name="turntable" className="wait-figure" fallback={null}>
                 <div className="wait-note">
-                  <h3>냈어요</h3>
-                  <p className="muted small">다 모이면 큰 화면에서 한 곡씩 같이 들어요.</p>
+                  <h2>곡을 냈어요</h2>
+                  <p className="muted small">{state.isHost ? "모두 내면 아래에서 듣기를 시작해 주세요." : "이제 기다리면 돼요. 듣기가 시작되면 큰 화면을 봐 주세요."}</p>
                 </div>
               </LineFigure>
+              <SongCard song={mine}>
+                <button className="ghost" onClick={async () => (await act(`/entries/${mine.id}`, undefined, "DELETE")) && flash("곡을 뺐어요. 새 곡을 내 주세요")}>
+                  빼고 다시 고르기
+                </button>
+              </SongCard>
             </>
           ) : (
             <>
-              <h2>이 주제에 낼 한 곡</h2>
+              <h2>이 주제에 어울리는 곡을 하나 내 주세요</h2>
+              <p className="muted small">
+                <a className="text-link" href="https://www.youtube.com/" target="_blank" rel="noreferrer">
+                  유튜브
+                </a>
+                나{" "}
+                <a className="text-link" href="https://open.spotify.com/search" target="_blank" rel="noreferrer">
+                  스포티파이
+                </a>
+                에서 곡을 찾아 공유를 누르고, 링크를 복사해 여기에 붙여 넣어요.
+              </p>
               <AddSong code={code} onAdded={apply} flash={flash} />
             </>
           )}
         </section>
       )}
       <section className="card">
-        <h2>
-          {t.submitted} / {state.participants.length}명이 냈어요
-        </h2>
+        <h3>{left > 0 ? `${left}명이 아직 고르고 있어요` : "모두 냈어요"}</h3>
         <Pickers people={state.participants} />
       </section>
     </>
@@ -281,6 +323,7 @@ function Listen({ state, act, flash }: Props) {
     await act("/rate", { entryId: s.id, score });
     setPending(({ [s.id]: _, ...rest }) => rest);
   };
+  const missed = earlier.filter((s) => !s.mine && scoreOf(s) === null).length;
   return (
     <>
       <section className="listen" key={song.id}>
@@ -291,16 +334,30 @@ function Listen({ state, act, flash }: Props) {
         {song.artist && <p className="muted">{song.artist}</p>}
         {state.me &&
           (song.mine ? (
-            <p className="mine-note">내가 낸 곡이에요. 점수는 다른 사람들이 매겨요.</p>
+            <p className="mine-note">
+              <strong>내가 낸 곡이에요.</strong> 이번엔 듣기만 하면 돼요. 누가 냈는지는 라운드가 끝나면 나와요.
+            </p>
           ) : (
-            <Rater value={scoreOf(song)} onRate={(n) => rate(song, n)} label={`${song.title} 점수`} />
+            <div className="rate-box">
+              <p className="rate-ask" role="status">
+                {scoreOf(song) === null ? (
+                  "들으면서 점수를 눌러 주세요"
+                ) : (
+                  <>
+                    <strong>{scoreOf(song)}점을 줬어요.</strong> <span className="muted">다른 점수를 누르면 바뀌어요</span>
+                  </>
+                )}
+              </p>
+              <Rater value={scoreOf(song)} onRate={(n) => rate(song, n)} label={`${song.title} 점수`} />
+            </div>
           ))}
         <RatedDots rated={song.rated} raters={song.raters} />
+        {state.me && !state.me.entries.length && <p className="muted small">이번 라운드에는 낸 곡이 없어요. 점수는 그대로 매길 수 있어요.</p>}
       </section>
       {earlier.length > 0 && state.me && (
         <section className="card">
-          <h3>앞에 들은 곡</h3>
-          <p className="muted small">라운드 결과가 나오기 전까지 고칠 수 있어요.</p>
+          <h3>{missed ? `점수를 안 준 곡이 ${missed}곡 있어요` : "앞에 들은 곡"}</h3>
+          <p className="muted small">{missed ? "점수가 공개되기 전까지 매길 수 있어요." : "점수가 공개되기 전까지 고칠 수 있어요."}</p>
           <ul className="earlier">
             {[...earlier].reverse().map((s) => (
               <li key={s.id}>
@@ -320,15 +377,15 @@ function Rater({ value, onRate, label, small }: { value: number | null; onRate: 
     <div className={`rater${small ? " small" : ""}`}>
       <div className="rater-row" role="group" aria-label={label}>
         {SCORES.map((n) => (
-          <button key={n} className={value !== null && n <= value ? "on" : ""} aria-pressed={value === n} aria-label={`${n}점`} onClick={() => onRate(n)}>
+          <button key={n} className={value === n ? "on" : ""} aria-pressed={value === n} aria-label={`${n}점`} onClick={() => onRate(n)}>
             {n}
           </button>
         ))}
       </div>
       {!small && (
         <div className="rater-ends" aria-hidden>
-          <span>글쎄요</span>
-          <span>최고예요</span>
+          <span>1점 글쎄요</span>
+          <span>5점 최고예요</span>
         </div>
       )}
     </div>
@@ -337,18 +394,9 @@ function Rater({ value, onRate, label, small }: { value: number | null; onRate: 
 
 // ---------------------------------------------------------------- 라운드 결과
 
-function RoundResult({ state, revealing }: Props & { revealing: boolean }) {
+function RoundResult({ state, opened }: Props & { opened: boolean }) {
   const t = state.theme!;
   const result = t.results[t.results.length - 1];
-  // 폰이 먼저 결과를 말해 버리지 않게, 큰 화면에서 다 열릴 때까지 기다린다
-  const [ready, setReady] = useState(!revealing);
-  const count = result?.songs.length ?? 0;
-  useEffect(() => {
-    if (ready) return;
-    const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setReady(true), quick ? 1500 : 2600 + count * revealGap(count));
-    return () => window.clearTimeout(timer);
-  }, [ready, count]);
   if (!result) return null;
   return (
     <>
@@ -356,15 +404,16 @@ function RoundResult({ state, revealing }: Props & { revealing: boolean }) {
         <RoundLabel t={t} extra="결과" />
         <p className="listen-prompt">{result.prompt}</p>
       </section>
-      {ready ? (
+      {opened ? (
         <>
           <section className="card scene-in">
             <RoundRanking result={result} />
           </section>
           <section className="card scene-in">
-            <h3>지금까지</h3>
+            <h3>지금까지 순위</h3>
             <Standings rows={t.standings} />
           </section>
+          {!state.isHost && <p className="next-note">{t.round + 1 < t.rounds ? "호스트가 넘기면 여기에 다음 주제가 나와요." : "마지막 라운드였어요. 곧 최종 결과가 나와요."}</p>}
         </>
       ) : (
         <section className="card look-up">
@@ -391,16 +440,16 @@ function Final({ state, act, busy, flash, celebrate }: Props) {
         <p className="final-name">{winners.length ? winners.map((w) => w.nickname).join(", ") : "매긴 점수가 없어요"}</p>
         {best.length === 1 && (
           <p className="muted">
-            최고점 곡은 {best[0].submitter} 님의 <strong>{best[0].title}</strong>, {fmtScore(best[0].average)}점
+            최고점 곡은 {best[0].submitter} 님의 <strong>{best[0].title}</strong>, 평균 {fmtScore(best[0].average)}점
           </p>
         )}
         {best.length > 1 && (
           <p className="muted">
-            최고점 곡은 <strong>{best.map((s) => s.title).join(", ")}</strong>, 똑같이 {fmtScore(best[0].average)}점
+            최고점 곡은 <strong>{best.map((s) => s.title).join(", ")}</strong>, 똑같이 평균 {fmtScore(best[0].average)}점
           </p>
         )}
         <Standings rows={t.standings} />
-        <p className="hint">이긴 라운드가 많은 순서예요. 같으면 라운드마다 받은 평균 점수를 더해서 가려요.</p>
+        <p className="hint">라운드마다 1위 곡을 낸 사람이 1승을 가져가요. 승이 같으면 받은 점수의 합으로 순위를 정해요.</p>
       </section>
       <Playlists state={state} act={act} busy={busy} />
       <div className="round-cards">
@@ -431,20 +480,32 @@ function Final({ state, act, busy, flash, celebrate }: Props) {
 
 // ---------------------------------------------------------------- 호스트가 넘기는 버튼
 
-/** 지금 단계에서 앞으로 넘기는 버튼의 이름과, 넘겨도 좋은 때인지 */
-export function nextStep(state: RoomState): { label: string; ready: boolean; blocked?: string } {
+/** 지금 단계에서 앞으로 넘기는 버튼의 이름, 넘겨도 좋은 때인지, 왜 그런지 한 줄 */
+export function nextStep(state: RoomState, opened = true): { label: string; ready: boolean; blocked?: boolean; note: string } {
   const t = state.theme!;
-  if (t.phase === "pick") return { label: "듣기 시작", ready: t.submitted >= state.participants.length, blocked: t.submitted < 2 ? "두 곡 모이면 시작" : undefined };
+  if (t.phase === "pick") {
+    const left = state.participants.length - t.submitted;
+    const meLeft = !!state.me && !state.me.entries.length;
+    if (t.submitted < 2) return { label: "듣기 시작", ready: false, blocked: true, note: "두 곡이 모이면 듣기를 시작할 수 있어요" };
+    if (left <= 0) return { label: "듣기 시작", ready: true, note: "모두 냈어요. 이제 듣기를 시작해 주세요" };
+    return { label: `안 낸 ${left}명 빼고 듣기`, ready: false, note: !meLeft ? `${left}명을 기다리는 중이에요` : left === 1 ? "내 곡만 내면 다 모여요" : `나까지 ${left}명이 아직 안 냈어요` };
+  }
   if (t.phase === "listen") {
     const s = t.songs[t.pos];
-    return { label: t.pos + 1 < t.total ? "다음 곡" : "점수 공개", ready: !!s && s.rated >= s.raters };
+    const last = t.pos + 1 >= t.total;
+    const label = last ? "점수 공개" : "다음 곡";
+    if (!s || s.rated >= s.raters) return { label, ready: true, note: last ? "모두 매겼어요. 점수를 공개해 주세요" : "모두 매겼어요. 다음 곡으로 넘겨 주세요" };
+    if (state.me && !s.mine && s.myScore === null) return { label, ready: false, note: "나도 아직 점수를 안 매겼어요" };
+    return { label, ready: false, note: `${s.raters - s.rated}명이 아직 안 매겼어요${last ? ". 공개하면 더는 못 매겨요" : ""}` };
   }
-  return { label: t.round + 1 < t.rounds ? "다음 라운드" : "최종 결과", ready: false };
+  const more = t.round + 1 < t.rounds;
+  if (!opened) return { label: more ? "다음 주제 열기" : "최종 결과 보기", ready: false, note: "큰 화면에서 점수를 공개하는 중이에요" };
+  return { label: more ? "다음 주제 열기" : "최종 결과 보기", ready: true, note: more ? "다 봤으면 다음 주제로 넘어가 주세요" : "마지막 라운드였어요. 최종 결과를 열어 주세요" };
 }
 
-function HostSteps({ state, act, busy, flash }: Props) {
+function HostSteps({ state, act, busy, flash, opened }: Props & { opened: boolean }) {
   const t = state.theme!;
-  const next = nextStep(state);
+  const next = nextStep(state, opened);
   const [more, setMore] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const step = (s: string) => act("/step", { step: s, at: t.at });
@@ -474,11 +535,14 @@ function HostSteps({ state, act, busy, flash }: Props) {
         </section>
       )}
       <div className="pick-bar step-bar" role="group" aria-label="호스트 진행">
+        <p className={`step-note${next.ready ? " go" : ""}`} role="status">
+          {next.note}
+        </p>
         <button className="ghost" disabled={busy || (t.phase === "pick" && t.round === 0)} onClick={() => step("back")}>
           이전
         </button>
-        <button className={`primary grow${next.ready ? " nudge" : ""}`} disabled={busy || !!next.blocked} onClick={() => step("next")}>
-          {next.blocked ?? next.label}
+        <button className={`grow${next.ready ? " primary" : ""}${next.ready && t.phase !== "result" ? " nudge" : ""}`} disabled={busy || !!next.blocked} onClick={() => step("next")}>
+          {next.label}
         </button>
         <button className="ghost" onClick={() => setMore((v) => !v)} aria-expanded={more}>
           {more ? "닫기" : "설정"}

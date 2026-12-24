@@ -94,12 +94,12 @@ function LobbyNarrow({ rooms }: { rooms: RoomSummary[] | null }) {
             maxLength={60}
             aria-invalid={!!error}
           />
-          <button className="primary" disabled={busy}>
-            만들기
-          </button>
         </div>
         <ModePicker value={mode} onChange={setMode} />
         {error && <p className="error">{error}</p>}
+        <button className="primary" disabled={busy}>
+          만들기
+        </button>
       </form>
 
       {rooms === null ? (

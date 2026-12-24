@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoomState } from "../../shared/types";
-import { api, ApiError, fmtTime } from "../api";
+import { api, ApiError, fmtTime, inviteLink } from "../api";
 import { LineFigure } from "../components/LineFigure";
+import { Qr } from "../components/Qr";
 import { toggleFullscreen } from "../components/Stage";
 import { bestSongs, fmtScore, Pickers, Prompt, RatedDots, RoundRanking, Standings, useJustRevealed, winnersOf } from "../components/ThemeParts";
 import { ignoreShortcut } from "../keys";
@@ -21,6 +22,8 @@ export default function Screen({ code }: { code: string }) {
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const version = useRef(0);
+  // 잠깐 한 번 놓친 건 넘어가고, 계속 안 되면 화면이 멈춘 까닭을 알린다
+  const [misses, setMisses] = useState(0);
 
   const load = useCallback(async () => {
     const v = version.current;
@@ -28,8 +31,10 @@ export default function Screen({ code }: { code: string }) {
       const next = await api<RoomState>(`/rooms/${code}/state`, { room: code });
       if (v === version.current) setState(tidyState(next));
       setError("");
+      setMisses(0);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setError(err.message);
+      else setMisses((n) => n + 1);
     }
   }, [code]);
 
@@ -78,17 +83,26 @@ export default function Screen({ code }: { code: string }) {
         </Link>
       </main>
     );
-  if (!state || !t) return <main className="tv" aria-busy="true" />;
+  const lost = misses >= 3 && <p className="lost">연결이 끊겨서 다시 잇고 있어요</p>;
+  if (!state || !t)
+    return (
+      <main className="tv" aria-busy="true">
+        {lost}
+      </main>
+    );
 
   if (!on)
     return (
       <main className="tv tv-center">
         <img className="tv-logo" src="/logo.png" alt="" />
         <h1>{state.room.title}</h1>
-        <p className="muted">한 번 눌러 주면 이 화면에서 소리가 나와요.</p>
+        <p className="muted">다 같이 볼 TV나 노트북인가요? 버튼을 누르면 여기서 노래와 점수가 나와요.</p>
         <button className="primary big" autoFocus onClick={() => setOn(true)}>
-          큰 화면 켜기
+          이 화면에서 틀기
         </button>
+        <Link className="text-link" href={`/r/${code}`}>
+          폰으로 참가하려면 여기로
+        </Link>
       </main>
     );
 
@@ -109,6 +123,7 @@ export default function Screen({ code }: { code: string }) {
         )}
       </div>
       <Controls state={state} busy={busy} step={step} />
+      {lost}
     </main>
   );
 }
@@ -119,17 +134,23 @@ function Lobby({ state }: { state: RoomState }) {
       <div>
         <p className="tv-eyebrow">주제 음감회</p>
         <h1 className="tv-title">{state.room.title}</h1>
-        <p className="tv-lead">폰에서 이 주소로 들어와 주세요</p>
-        <p className="tv-url">
-          {location.host}
-          <wbr />
-          <span className="nowrap">/r/{state.room.code}</span>
-        </p>
+        <div className="tv-join">
+          <Qr text={inviteLink(state.room.code)} label="참가 QR 코드" />
+          <div>
+            <p className="tv-join-lead">폰 카메라로 QR 코드를 찍어 들어와 주세요</p>
+            <p className="tv-lead">
+              주소로 들어오려면 {location.host}
+              <wbr />
+              <span className="nowrap">/r/{state.room.code}</span>
+            </p>
+          </div>
+        </div>
         <ul className="tv-people">
           {state.participants.map((p) => (
             <li key={p.nickname}>{p.nickname}</li>
           ))}
         </ul>
+        <p className="tv-lead tv-wait">{state.participants.length < 2 ? "두 명이 모이면 시작할 수 있어요" : `${state.participants.length}명이 왔어요. 다 오면 호스트가 시작해요`}</p>
       </div>
       <LineFigure name="riffle" className="tv-figure" fallback={null} />
     </div>
@@ -138,17 +159,22 @@ function Lobby({ state }: { state: RoomState }) {
 
 function Pick({ state }: { state: RoomState }) {
   const t = state.theme!;
+  const left = state.participants.length - t.submitted;
   return (
     <div className="tv-pick">
-      <p className="tv-eyebrow">
-        라운드 {t.round + 1} / {t.rounds}
-      </p>
+      <div className="tv-pick-head">
+        <p className="tv-eyebrow">
+          라운드 {t.round + 1} / {t.rounds} 주제
+        </p>
+        <div className="tv-late">
+          <p className="tv-lead">늦게 왔다면 찍고 들어와요</p>
+          <Qr text={inviteLink(state.room.code)} label="참가 QR 코드" />
+        </div>
+      </div>
       <Prompt text={t.prompt ?? ""} className="tv-prompt" />
       <div className="tv-pick-foot">
         <div>
-          <p className="tv-lead">
-            폰에서 한 곡씩 골라 주세요 · {t.submitted} / {state.participants.length}
-          </p>
+          <p className="tv-do">{left > 0 ? "폰에서 이 주제에 어울리는 곡을 하나 내 주세요" : "모두 냈어요. 곧 듣기 시작해요"}</p>
           <Pickers people={state.participants} />
         </div>
         <LineFigure name="turntable" className="tv-figure small" fallback={null} />
@@ -203,7 +229,7 @@ function Listen({ state }: { state: RoomState }) {
           {song.platform === "youtube" && song.thumbnail && <img className={`tv-cover${started && !info.error ? " gone" : ""}`} src={fillThumb(song.thumbnail)} alt="" />}
           {ended && song.platform === "youtube" && (
             <div className="ended-cover">
-              <p>잘 들었어요</p>
+              <p>{song.rated < song.raters ? "폰에서 점수를 매겨 주세요" : "잘 들었어요"}</p>
               <button onClick={() => player.current?.playFromStart()}>다시 듣기</button>
             </div>
           )}
@@ -237,7 +263,10 @@ function Listen({ state }: { state: RoomState }) {
               <button onClick={() => player.current?.toggle()}>{info.playing ? "멈춤" : "재생"}</button>
             )}
           </div>
-          <RatedDots rated={song.rated} raters={song.raters} />
+          <div className="tv-rate">
+            {song.rated < song.raters && <p className="tv-do">폰에서 1점부터 5점까지 매겨 주세요</p>}
+            <RatedDots rated={song.rated} raters={song.raters} />
+          </div>
         </div>
       </div>
     </div>
@@ -280,7 +309,7 @@ function Final({ state, celebrate }: { state: RoomState; celebrate: boolean }) {
           <p className="tv-best-title">{best.map((s) => s.title).join(", ")}</p>
           <p className="tv-artist">
             {best.length === 1 && best[0].artist && `${best[0].artist} · `}
-            {best.map((s) => s.submitter).join(", ")} · {fmtScore(best[0].average)}점
+            {best.map((s) => s.submitter).join(", ")} 님 · 평균 {fmtScore(best[0].average)}점
           </p>
         </div>
       )}

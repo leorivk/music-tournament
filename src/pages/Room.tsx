@@ -85,6 +85,7 @@ export default function Room({ code }: { code: string }) {
   const version = useRef(0);
   // 서버에서 받아 온 횟수. 처음 두 번(이 탭에 저장해 둔 화면과 새로 받은 화면)은 알림을 띄우지 않는다.
   const fetched = useRef(0);
+  const [misses, setMisses] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const wideScreen = useWide();
 
@@ -103,8 +104,10 @@ export default function Room({ code }: { code: string }) {
       fetched.current++;
       if (v === version.current) setState(next);
       setLoadError("");
+      setMisses(0);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setLoadError(err.message);
+      else setMisses((n) => n + 1);
     }
   }, [code, setState]);
 
@@ -249,6 +252,7 @@ export default function Room({ code }: { code: string }) {
           </h1>
         </header>
         <ThemeRoom state={state} act={act} busy={busy} flash={flash} code={code} apply={apply} />
+        {misses >= 3 && <p className="lost">연결이 끊겨서 다시 잇고 있어요</p>}
         {toastSlot}
       </main>
     );
@@ -292,7 +296,7 @@ export default function Room({ code }: { code: string }) {
           <p className="room-meta muted small">
             {state.isOwner ? "내 방" : cachedRoom(code)?.hostName ? `${cachedRoom(code)!.hostName} 님의 방` : null}
             {(state.isOwner || cachedRoom(code)?.hostName) && " · "}
-            {room.participantCount}명 · 곡 {room.entryCount}개 · {quota(state)}
+            {room.participantCount}명 ·{state.theme && room.status === "collecting" ? "" : ` 곡 ${room.entryCount}개 ·`} {quota(state)}
           </p>
           <ol className={`steps${state.theme ? " three" : ""}`} aria-label={`${steps.length}단계 중 ${stepIndex + 1}단계`}>
             {steps.map((s, i) => (
@@ -372,7 +376,7 @@ function RoomBand({ state, stepIndex }: { state: RoomState; stepIndex: number })
         <p className="band-meta">
           {summary?.isHost ? <strong>내 방</strong> : summary?.hostName ? <strong>{summary.hostName} 님의 방</strong> : null}
           {(summary?.isHost || summary?.hostName) && " · "}
-          {room.participantCount}명 · 곡 {room.entryCount}개 · {quota(state)}
+          {room.participantCount}명 ·{state.theme && room.status === "collecting" ? "" : ` 곡 ${room.entryCount}개 ·`} {quota(state)}
         </p>
         <ol className={`steps band-steps${state.theme ? " three" : ""}`} aria-label={`${steps.length}단계 중 ${stepIndex + 1}단계`}>
           {steps.map((st, i) => (
@@ -1189,6 +1193,8 @@ export function Playlists({ state, act, busy }: { state: RoomState; act: Act; bu
 
   if (!isHost && !lists.length) return null;
   const nothingConnected = isHost && options && !Object.values(options).some((v) => v === "ready");
+  // 주제 음감회에서는 지금 할 수 없는 일을 결과 화면에서 권하지 않는다
+  if (state.theme && !lists.length && !choosable.length) return null;
   if (nothingConnected && !lists.length) {
     return (
       <section className="card playlists">
@@ -1236,7 +1242,7 @@ export function Playlists({ state, act, busy }: { state: RoomState; act: Act; bu
           )}
         </div>
       )}
-      {isHost && options && choosable.length === 0 && lists.length < 2 && (
+      {isHost && !state.theme && options && choosable.length === 0 && lists.length < 2 && (
         <p className="muted small">
           {(["spotify", "youtube"] as PlaylistProvider[])
             .filter((p) => options[p] !== "ready" && !byProvider(p))
