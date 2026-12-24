@@ -2,7 +2,7 @@
    초록은 '지금 누를 것' 하나에만 쓴다. 이미 된 일, 고른 것, 1등은 흰색으로 알린다. */
 .steps li.now::before { background: var(--text); }
 .status-collecting, .status-revealed, .status-playing { color: var(--text); }
-.song-tag.top, .track-no.top, .last-winner strong, .host-tag, .round-line, .rr-win, .now-tag { color: var(--text); }
+.song-tag.top, .track-no.top, .last-winner strong, .round-line, .rr-win { color: var(--text); }
 .round-ranking li.win .rr-rank, .round-ranking li.win .rr-score, .standings li.top .st-rank, .standings li.top .st-wins { color: var(--text); }
 .champion-badge { background: var(--text); color: var(--bg); }
 .side-room.active .side-room-title { color: var(--text); }

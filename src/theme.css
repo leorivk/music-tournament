@@ -15,8 +15,6 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .modes.missing label.mode { box-shadow: inset 0 0 0 1px var(--danger, #f3727f); }
 .modes legend .muted { font-weight: 400; margin-left: 0.35rem; }
 
-.modes + .stack-label { margin-top: 0.5rem; }
-
 .steps.three { grid-template-columns: repeat(3, 1fr); }
 
 /* ── 참가자 화면 ── */
@@ -42,7 +40,6 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .todo > li > button, .todo > li > .row { margin-top: 0.7rem; }
 .todo.plain { gap: 0.9rem; }
 .todo.plain > li { min-height: 1.75rem; padding-top: 0.15rem; }
-.how-title { margin-top: 1.5rem; }
 .fold { margin-top: 0.9rem; }
 .fold summary { cursor: pointer; font-weight: 700; min-height: 36px; align-content: center; }
 .fold summary .muted { font-weight: 400; }
@@ -147,18 +144,6 @@ section.card > h3 + .round-ranking { margin-top: 0.75rem; }
 .round-cards > .card { margin: 0; min-width: 0; }
 .theme-final .muted strong { color: var(--text); }
 
-.pick-bar.step-bar { align-items: center; flex-wrap: wrap; background: #000; }
-.screen-off { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; padding-bottom: 0.4rem; }
-.screen-off p { flex: 1 0 100%; text-align: center; color: var(--muted); }
-.theme-page:has(.screen-off) { padding-bottom: 14rem; }
-.step-note { flex: 1 0 100%; text-align: center; font-size: 0.875rem; color: var(--muted); }
-.step-note.go { color: var(--text); font-weight: 700; }
-.step-bar button { white-space: normal; }
-.shell .step-bar { left: 316px; right: 8px; bottom: 8px; border-radius: 0 0 8px 8px; justify-content: center; }
-.shell .step-bar .primary { max-width: 420px; }
-.page:has(.step-bar) .toast { bottom: 7.75rem; }
-.page:has(.screen-off) .toast { bottom: 13rem; }
-
 /* ── 큰 화면 ── */
 html:has(.tv) { scrollbar-gutter: auto; }
 .tv { --u: min(1vw, 1.78vh); min-height: 100vh; background: var(--bg); position: relative; overflow: hidden; isolation: isolate; font-size: max(16px, calc(var(--u) * 1.5)); }
@@ -252,7 +237,6 @@ html:has(.tv) { scrollbar-gutter: auto; }
 .tv .standings li.me .st-name::after { display: none; }
 .tv-best img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; box-shadow: 0 20px 70px rgba(0, 0, 0, 0.55); margin-bottom: calc(var(--u) * 1.6); }
 .tv-best-head { font-size: calc(var(--u) * 1.8); font-weight: 700; margin-bottom: calc(var(--u) * 1); }
-.tv-rule { margin-top: calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.3); }
 .tv-best-title { font-size: calc(var(--u) * 2.6); font-weight: 700; line-height: 1.25; }
 
 .tv-controls { position: fixed; right: 1rem; bottom: 1rem; display: flex; gap: 0.4rem; transition: opacity 0.4s; z-index: 5; }
