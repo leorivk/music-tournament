@@ -64,6 +64,8 @@ async function tournament(host: Person, others: Person[], to: "collecting" | "re
   await call("POST", `/rooms/${code}/reveal`, host.h, {});
   if (to === "revealed") return code;
   await call("POST", `/rooms/${code}/start`, host.h, { size: 16 });
+  // 겨루는 화면에서는 낸 사람 닉네임이 어떻게 나오는지 보이게 켜 둔다
+  if (to === "playing" || to === "late") await call("PATCH", `/rooms/${code}`, host.h, { showSubmitters: true });
   if (to === "playing") return code;
   for (let n = 0; n < 40; n++) {
     const s = await state(code, host.h);
