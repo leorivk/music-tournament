@@ -1,12 +1,12 @@
 // 미리보기 브랜치 전용 시작점. 가짜 서버를 깔고 나서 진짜 앱(main.tsx)을 그대로 띄운다.
-import { flag, installFetch, withDb } from "./server";
+import { flag, installFetch, stubOutside, withDb } from "./server";
 import { installFakePlayer } from "./fakePlayer";
 import { readWho, setWho, splitStorage } from "./who";
 import { botStep, seed, type Bots } from "./scenes";
 
 const q = new URLSearchParams(location.search);
 const set = (k: string, v: string) => (v ? localStorage.setItem(`pv:${k}`, v) : localStorage.removeItem(`pv:${k}`));
-for (const k of ["net", "play", "bar", "playlist"]) if (q.has(k)) set(k, q.get(k)!);
+for (const k of ["net", "play", "bar", "playlist", "tvgo"]) if (q.has(k)) set(k, q.get(k)!);
 
 /** 장면을 만드는 동안은 방 코드와 대진이 늘 같게 나오도록 난수를 고정한다 */
 async function steady<T>(fn: () => Promise<T>): Promise<T> {
@@ -33,6 +33,7 @@ async function start() {
     // 예전 장면이 자리를 다 차지하지 않게 한다
     const dbs = Object.keys(localStorage).filter((k) => k.startsWith("pv:db:"));
     if (dbs.length > 16) for (const k of dbs) delete localStorage[k];
+    stubOutside();
     const s = await steady(() => withDb(world, () => seed(scene), true));
     setWho({ world, as: "me" });
     const user = (p: { token: string; realName: string; name: string } | null) => p && JSON.stringify({ token: p.token, realName: p.realName, nickname: p.name });
@@ -53,6 +54,14 @@ async function start() {
   installFakePlayer(flag("play"));
   await import("../main");
   if (flag("bar") !== "0") (await import("./bar")).mountBar();
+
+  // 여러 화면을 한꺼번에 찍을 때: 큰 화면의 첫 버튼을 대신 누른다
+  if (flag("tvgo") && location.pathname.startsWith("/tv/")) {
+    const t = setInterval(() => {
+      const b = document.querySelector<HTMLButtonElement>(".tv-center button.primary");
+      if (b) clearInterval(t), b.click();
+    }, 300);
+  }
 
   const key = `pv:bots:${who.world}`;
   const guard = localStorage.getItem(key) !== null;

@@ -124,8 +124,8 @@ async function outside(u: URL, init?: RequestInit): Promise<Response> {
     if (/^blocked/.test(id)) return ok({}, 401);
     if (/^nosuch/.test(id)) return ok({}, 404);
     const s = SONGS.find((x) => x[0] === id);
-    if (s) return ok({ title: s[1], author_name: s[2], thumbnail_url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
     const real = await Promise.race([realFetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null), new Promise<null>((r) => setTimeout(r, 3000, null))]);
+    if (!real && s) return ok({ title: s[1], author_name: s[2], thumbnail_url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
     return ok(real ?? { title: "붙여 넣은 영상", author_name: "유튜브", thumbnail_url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` });
   }
   if (u.hostname === "open.spotify.com") {
@@ -166,6 +166,13 @@ export async function call<T = any>(method: string, path: string, headers: Recor
   return data;
 }
 
+/** 장면을 만드는 동안에도 바깥 서비스는 흉내로만 */
+export function stubOutside() {
+  window.fetch = (input, init) => {
+    const u = new URL(input instanceof Request ? input.url : String(input), location.href);
+    return inWorker && u.origin !== location.origin ? outside(u, init) : realFetch(input, init);
+  };
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function installFetch(getWorld: () => string) {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {

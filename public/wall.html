@@ -16,7 +16,7 @@
       d.style.cssText = "width:" + w * z + "px;height:" + h * z + "px";
       f.style.cssText = "width:" + w + "px;height:" + h + "px;transform:scale(" + z + ")";
       f.title = s; f.allow = "autoplay; clipboard-write";
-      f.src = "/?scene=" + p[0] + (p[1] ? "&go=" + p[1] : "") + "&bar=0&net=" + (q.get("net") || "") + "&play=" + (q.has("play") ? q.get("play") : "1") + "&playlist=" + (q.get("playlist") || "");
+      f.src = "/?scene=" + p[0] + (p[1] ? "&go=" + p[1] : "") + "&bar=0&net=" + (q.get("net") || "") + "&play=" + (q.has("play") ? q.get("play") : "1") + "&tvgo=" + (q.get("tvgo") || "") + "&playlist=" + (q.get("playlist") || "");
       d.append(f); document.body.append(d);
     });
   </script>
