@@ -197,14 +197,6 @@ function PromptEditor({ t, act, busy, flash, locked = 0 }: { t: ThemeView; act: 
   const dirty = filled.join("\n") !== savedKey;
   return (
     <div className="prompt-editor">
-      <p className="muted small">'다시 뽑기'와 '라운드 추가'는 여기서 고른 묶음에서 뽑아요.</p>
-      <div className="packs" role="group" aria-label="새로 뽑을 주제 묶음">
-        {[undefined, ...PROMPT_PACKS.map((p) => p.name)].map((name) => (
-          <button key={name ?? "all"} type="button" className="small" aria-pressed={pack === name} onClick={() => setPack(name)}>
-            {name ?? "골고루"}
-          </button>
-        ))}
-      </div>
       <ol>
         {rows.map((r, i) =>
           i < locked ? (
@@ -226,6 +218,16 @@ function PromptEditor({ t, act, busy, flash, locked = 0 }: { t: ThemeView; act: 
           ),
         )}
       </ol>
+      <div>
+        <p className="muted small">새 주제는 여기서 고른 묶음에서 뽑아요.</p>
+        <div className="packs" role="group" aria-label="새로 뽑을 주제 묶음">
+          {[undefined, ...PROMPT_PACKS.map((p) => p.name)].map((name) => (
+            <button key={name ?? "all"} type="button" className="small" aria-pressed={pack === name} onClick={() => setPack(name)}>
+              {name ?? "골고루"}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="row wrap">
         {rows.length < MAX_ROUNDS && (
           <button type="button" onClick={() => setRows((x) => [...x, drawPrompt(x, pack) ?? ""])}>
@@ -519,6 +521,7 @@ function HostSteps({ state, act, busy, flash, opened }: Props & { opened: boolea
       {more && (
         <section className="card stack" ref={box}>
           <h2>진행 설정</h2>
+          <h3>주제</h3>
           <PromptEditor t={t} act={act} busy={busy} flash={flash} locked={locked} />
           {canFinish && (
             <div>

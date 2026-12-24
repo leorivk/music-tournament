@@ -63,12 +63,13 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 .screen-url { font-weight: 700; font-size: 1.05rem; margin: 0.6rem 0 0.75rem; overflow-wrap: anywhere; user-select: all; }
 .prompt-editor { margin-top: 0.9rem; display: flex; flex-direction: column; gap: 0.75rem; }
-.prompt-editor ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.prompt-editor ol { list-style: none; counter-reset: round; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
 .prompt-editor li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
 .prompt-editor li input { flex: 1 1 220px; min-width: 0; }
-@media (max-width: 560px) { .prompt-editor li input { flex-basis: 100%; } }
-.prompt-editor li.locked { color: var(--muted); padding: 0.4rem 1.1rem; }
-.packs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.prompt-editor li::before { counter-increment: round; content: counter(round); width: 1.5rem; color: var(--muted); font-weight: 700; }
+@media (max-width: 560px) { .prompt-editor li input { flex-basis: calc(100% - 2rem); } .prompt-editor li input + button { margin-left: 1.25rem; } }
+.prompt-editor li.locked { color: var(--muted); min-height: 36px; }
+.packs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
 .packs button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
 
 .listen { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 0.75rem; animation: scene-in 0.35s ease-out; }
