@@ -50,6 +50,7 @@ async function start() {
   if (as) history.replaceState(null, "", location.pathname + location.hash);
 
   splitStorage();
+  if (who.world.startsWith("admin-in")) sessionStorage.setItem("mt:admin", "1234");
   installFetch(() => readWho()!.world);
   installFakePlayer(flag("play"));
   await import("../main");
