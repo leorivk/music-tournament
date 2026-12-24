@@ -71,6 +71,7 @@ const fresh = (): Db => {
     Object.assign(db.room, { status: "playing", theme_phase: "listen", theme_pos: 1 });
     return db;
   }
+  if (T) db.joined = 2; // 호스트(지우)와 먼저 온 한 명
   if (BOTS.length === 5) return db;
   db.joined = BOTS.length;
   db.entries = SONGS.slice(0, BOTS.length + 1).map(([id, title, artist], i) => ({ id, participant_id: BOTS[i] ?? "me", round: 0, play_order: i, song: song(id, title, artist) }));
