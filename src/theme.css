@@ -38,6 +38,7 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .todo li > button, .todo li > .row { margin-top: 0.7rem; }
 .todo.plain { gap: 0.9rem; }
 .todo.plain li { min-height: 1.75rem; padding-top: 0.15rem; }
+.how-title { margin-top: 1.5rem; }
 .fold { margin-top: 0.9rem; }
 .fold summary { cursor: pointer; font-weight: 700; min-height: 36px; align-content: center; }
 .fold summary .muted { font-weight: 400; }
@@ -77,7 +78,7 @@ label.mode input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .mine-note { margin: 1.5rem 0 0.25rem; padding: 0.9rem 1.1rem; border-radius: 8px; background: var(--surface-2); }
 
 .rate-box { width: 100%; max-width: 360px; margin-top: 1.5rem; }
-.rate-ask { margin-bottom: 0.9rem; }
+.rate-ask { margin-bottom: 0.9rem; font-size: 1.0625rem; }
 .rater { width: 100%; }
 .rater-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; }
 .rater button { aspect-ratio: 1; padding: 0; min-height: 0; border-radius: 50%; font-size: 1.375rem; background: var(--surface-2); font-variant-numeric: tabular-nums; }

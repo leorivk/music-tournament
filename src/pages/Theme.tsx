@@ -85,7 +85,7 @@ function Gathering({ state, act, busy, flash }: Props) {
   return (
     <div className="collect-cols">
       <div className="theme-col">
-        {!me && <JoinCard act={act} busy={busy} note="주제마다 한 곡씩 내고, 다 같이 들으며 점수를 매겨요." />}
+        {!me && <JoinCard act={act} busy={busy} note={isHost ? "호스트도 참가하면 같이 곡을 내고 점수를 매길 수 있어요." : "참가하면 곡을 내고 점수를 매길 수 있어요."} />}
         {isHost ? (
           <>
             <section className="card">
@@ -149,7 +149,7 @@ function Gathering({ state, act, busy, flash }: Props) {
                 <p className="muted small">지금은 기다리면 돼요. 호스트가 시작하면 이 화면에 첫 주제가 나와요.</p>
               </>
             )}
-            {!me && <h2>이렇게 해요</h2>}
+            {me ? <h3 className="how-title">시작하면 이렇게 해요</h3> : <h2>이렇게 해요</h2>}
             <ol className="todo plain">
               <li>주제에 어울리는 곡을 하나 골라 유튜브나 스포티파이 링크로 내요</li>
               <li>큰 화면에서 나오는 곡을 다 같이 들어요</li>
@@ -354,7 +354,7 @@ function Listen({ state, act, flash }: Props) {
         <RatedDots rated={song.rated} raters={song.raters} />
         {state.me && !state.me.entries.length && <p className="muted small">이번 라운드에는 낸 곡이 없어요. 점수는 그대로 매길 수 있어요.</p>}
       </section>
-      {earlier.length > 0 && state.me && (
+      {earlier.some((s) => !s.mine) && state.me && (
         <section className="card">
           <h3>{missed ? `점수를 안 준 곡이 ${missed}곡 있어요` : "앞에 들은 곡"}</h3>
           <p className="muted small">{missed ? "점수가 공개되기 전까지 매길 수 있어요." : "점수가 공개되기 전까지 고칠 수 있어요."}</p>
@@ -384,8 +384,8 @@ function Rater({ value, onRate, label, small }: { value: number | null; onRate: 
       </div>
       {!small && (
         <div className="rater-ends" aria-hidden>
-          <span>1점 글쎄요</span>
-          <span>5점 최고예요</span>
+          <span>글쎄요</span>
+          <span>최고예요</span>
         </div>
       )}
     </div>
