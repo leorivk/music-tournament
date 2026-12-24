@@ -26,7 +26,7 @@
 @media (max-width: 1023px) {
   .stage .round-label { font-size: 1.625rem; }
   .stage .versus { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .stage .player-frame.youtube { aspect-ratio: auto; height: clamp(120px, calc((100dvh - 450px) / 2), 56vw); }
+  .stage .player-frame.youtube { aspect-ratio: auto; height: clamp(120px, calc((100dvh - 490px) / 2), 56vw); }
   .stage .player-frame.spotify { aspect-ratio: auto; height: 88px; }
   .stage .player-frame.spotify .sp-art { display: none; }
   .stage .contender { gap: 0.55rem; }

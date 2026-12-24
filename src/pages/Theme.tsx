@@ -544,7 +544,7 @@ function Listen({ state, rating }: Props & { rating: Rating }) {
           {(state.isHost || wide) && state.me && !song.mine && <RateNow song={song} rating={rating} />}
           {/* 나만 남았을 때는 점수 버튼 위의 말이 이미 알려 준다 */}
           {!onlyMe && <RatedDots rated={song.rated} raters={song.raters} />}
-  {wide && past}
+          {wide && past}
         </div>
       </section>
       {!wide && past}
