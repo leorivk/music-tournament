@@ -12,3 +12,7 @@
 .tv .pickers { gap: calc(var(--u) * 0.6) calc(var(--u) * 2.2); }
 .tv-controls { right: calc(var(--u) * 1.5); bottom: calc(var(--u) * 1.5); }
 .tv .lost { font-size: calc(var(--u) * 1.4); }
+.tv-result { padding-bottom: calc(var(--u) * 5); }
+.tv h1, .tv h2, .tv-do, .tv-lead { text-wrap: balance; }
+.tv .standings li.st-head { font-size: calc(var(--u) * 1.5); }
+.tv .rated { font-size: calc(var(--u) * 1.8); }

@@ -14,7 +14,7 @@ import { SongPlayer, type PlayerHandle, type PlayerInfo } from "../players";
 import { Link } from "../router";
 import { fillThumb } from "../thumb";
 import { Confetti, tidyState } from "./Room";
-import { nextStep } from "./Theme";
+import { backLabel, nextStep } from "./Theme";
 import "./screen.css";
 
 // 주제 선곡의 큰 화면. TV나 노트북에서 /tv/코드 를 열어 두면 여기서 곡이 나온다.
@@ -312,11 +312,12 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
                 {song.platform === "youtube" ? "유튜브에서 틀기" : "스포티파이에서 틀기"}
               </a>
             ) : (
-              <button onClick={() => player.current?.toggle()}>{info.playing ? "멈추기" : "재생하기"}</button>
+              // 다 들은 뒤에는 영상 위에 '다시 듣기'가 뜬다
+              !(ended && song.platform === "youtube") && <button onClick={() => player.current?.toggle()}>{info.playing ? "멈추기" : "재생하기"}</button>
             )}
           </div>
           <div className="tv-rate">
-            {song.rated < song.raters && <p className="tv-do">폰에서 점수를 눌러 주세요</p>}
+            {song.rated < song.raters && !ended && !info.error && <p className="tv-do">폰에서 점수를 눌러 주세요</p>}
             <RatedDots rated={song.rated} raters={song.raters} />
           </div>
         </div>
@@ -402,7 +403,8 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
     return () => window.removeEventListener("keydown", onKey);
   }, [state.isHost, playing, next?.blocked, step]);
   return (
-    <div className={`tv-controls${awake ? "" : " asleep"}`}>
+    // 넘길 때가 됐거나 곡이 안 나오면, 마우스를 움직이지 않아도 다음 버튼이 보인다
+    <div className={`tv-controls${awake || (state.isHost && (next?.ready || t.screen?.song?.problem)) ? "" : " asleep"}`}>
       <button className="ghost small" onClick={toggleFullscreen}>
         전체 화면
       </button>
@@ -414,9 +416,9 @@ function Controls({ state, busy, step }: { state: RoomState; busy: boolean; step
       {state.isHost && playing && next && (
         <>
           <button className="small" disabled={busy || t.at === "0:pick:0"} onClick={() => step("back")}>
-            이전
+            {backLabel(t)}
           </button>
-          <button className="small" disabled={busy || !!next.blocked} onClick={() => step("next")}>
+          <button className={`small${next.ready ? " primary" : ""}`} disabled={busy || !!next.blocked} onClick={() => step("next")}>
             {next.label}
           </button>
         </>
