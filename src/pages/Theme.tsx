@@ -363,7 +363,7 @@ function Pick({ state, flash, code, apply }: Props) {
               </LineFigure>
               <SongCard song={mine}>
                 <button className="ghost" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
-                  {changing ? "안 바꿀래요" : "다른 곡으로 바꾸기"}
+                  {changing ? "안 바꿀래요" : "곡 바꾸기"}
                 </button>
               </SongCard>
               {changing && (
@@ -729,7 +729,9 @@ function HostSteps({ state, act, busy, flash, code, apply, opened }: Props & { o
         {next.screenOff && (
           <div className="screen-off">
             <p className="small">
-              TV나 노트북에서 {location.host}
+              TV나 노트북에서 이 주소를 열어 주세요
+              <br />
+              {location.host}
               <wbr />
               <span className="nowrap">/tv/{state.room.code}</span>
             </p>
