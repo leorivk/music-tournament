@@ -55,6 +55,8 @@
     padding: 2rem 2rem 1.25rem; background: linear-gradient(180deg, transparent, var(--bg) 1.75rem); border-radius: 0 0 8px 8px;
   }
   .shell .theme-page > .dock .dock-note { text-align: center; }
+  .shell .theme-page > .dock .dock-row { margin-left: 0; }
+  .shell main.page.theme-page { padding-bottom: 14rem; }
   .shell .theme-final { flex-direction: row; align-items: flex-end; gap: 1.75rem; padding: 1.5rem 0 0; }
   .shell .theme-final .final-name { font-size: 3.5rem; line-height: 1.1; }
   .shell .theme-final .band-art { inset: -40px -2rem -20px; }

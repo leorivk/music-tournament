@@ -59,6 +59,10 @@ dialog.sheet .sheet-head { background: var(--surface-2); }
   .shell .page > .dock .dock-row { margin-left: auto; }
 }
 
+/* 대진표 창에서 한 경기가 한 묶음으로 보이게 */
+.sheet .bracket-match { background: var(--card); }
+.sheet .slot + .slot { border-color: var(--raised); }
+
 /* ── 칸 아래 한 줄 ── */
 .field-help, label > .error { font-weight: 400; font-size: 0.8125rem; }
 .field-help { color: var(--muted); }

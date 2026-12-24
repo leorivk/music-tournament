@@ -1,5 +1,6 @@
 import { fillThumb } from "../thumb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { THEME_NAME } from "../../shared/theme";
 import type { LinkPreview, Member, PlaylistProvider, PlaylistView, RoomState, RoomStatus, Song } from "../../shared/types";
 import { api, ApiError, copyText, fmtTime, getProfile, hostLink, parseTimeInput, tokens } from "../api";
@@ -229,25 +230,28 @@ export default function Room({ code }: { code: string }) {
   const owner = state.isOwner ? "" : (state.hosts.find((h) => h.creator)?.nickname ?? "");
   const ended = room.status === "finished" && !!state.bracket?.champion;
 
+  // 겹쳐 띄우기(popover)를 모르는 예전 브라우저에서는 열려 있는 창 안에 넣어야 가려지지 않는다
+  const inDialog = toast && !("showPopover" in HTMLElement.prototype) ? document.querySelector("dialog[open]") : null;
+  const note = toast && (
+    // 열려 있는 창보다 위에 떠야 창 안에서 누른 일의 결과가 보인다
+    <div className="toast" key={toast.text} popover="manual" ref={(el) => void el?.showPopover?.()}>
+      {toast.text}
+      {toast.undo && (
+        <button
+          className="link"
+          onClick={() => {
+            setToast(null);
+            void toast.undo!();
+          }}
+        >
+          되돌리기
+        </button>
+      )}
+    </div>
+  );
   const toastSlot = (
     <div className="toast-slot" role="status" aria-live="polite">
-      {toast && (
-        // 열려 있는 창보다 위에 떠야 창 안에서 누른 일의 결과가 보인다
-        <div className="toast" key={toast.text} popover="manual" ref={(el) => void el?.showPopover?.()}>
-          {toast.text}
-          {toast.undo && (
-            <button
-              className="link"
-              onClick={() => {
-                setToast(null);
-                void toast.undo!();
-              }}
-            >
-              되돌리기
-            </button>
-          )}
-        </div>
-      )}
+      {inDialog ? createPortal(note, inDialog) : note}
     </div>
   );
   const settingsSheet = settings && isHost && (
@@ -708,7 +712,7 @@ function MySongs({ state, act, code, flash, onAdded, onDraft }: { state: RoomSta
           ))}
         </div>
       )}
-      <p className="hint">무슨 곡을 냈는지는 공개할 때 보여요</p>
+      {left > 0 && <p className="hint">무슨 곡을 냈는지는 공개할 때 보여요</p>}
     </section>
   );
 }
