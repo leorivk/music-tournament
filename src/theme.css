@@ -198,6 +198,7 @@ html:has(.tv) { scrollbar-gutter: auto; }
 .tv-rate { margin-top: calc(var(--u) * 2.4); }
 .tv .rated { align-items: flex-start; font-size: calc(var(--u) * 1.6); margin-top: calc(var(--u) * 1.2); gap: calc(var(--u) * 0.8); }
 .tv .rated-dots { gap: calc(var(--u) * 0.6); }
+.tv .rated-dots span:not(.on) { background: rgba(255, 255, 255, 0.28); }
 .tv .rated-dots span { width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); }
 
 .tv-scene:has(.tv-result), .tv-scene:has(.tv-final) { height: 100vh; }
