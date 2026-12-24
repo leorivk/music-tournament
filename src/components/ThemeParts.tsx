@@ -105,10 +105,13 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
                   <span className="rr-title">{s.title}</span>
                   <span className="rr-sub">{s.artist}</span>
                 </span>
-                <span className="rr-who">{s.submitter}</span>
+                <span className="rr-who">
+                  {s.submitter}
+                  {s.winner && <span className="rr-win">+1승</span>}
+                </span>
                 <span className="rr-score">
                   {fmtScore(s.average, digits)}
-                  {s.average === null && <span className="sr-only">점수 없음</span>}
+                  {s.average === null ? <span className="sr-only">점수 없음</span> : <span className="unit">점</span>}
                 </span>
               </>
             ) : (
@@ -124,7 +127,13 @@ export function RoundRanking({ result, reveal = false }: { result: ThemeRoundRes
 export function Standings({ rows }: { rows: ThemeStanding[] }) {
   const digits = digitsFor(rows.map((r) => r.points));
   return (
-    <ol className="standings" style={{ "--rows": rows.length } as CSSProperties}>
+    <ol className="standings" style={{ "--rows": rows.length + 1 } as CSSProperties}>
+      <li className="st-head" aria-hidden>
+        <span />
+        <span />
+        <span>이긴 라운드</span>
+        <span className="st-points">점수 합</span>
+      </li>
       {rows.map((s) => (
         <li key={s.nickname} className={`${s.rank === 1 && s.points > 0 ? "top" : ""}${s.me ? " me" : ""}`}>
           <span className="st-rank">{s.rank}</span>
