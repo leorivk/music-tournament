@@ -41,7 +41,15 @@ interface Db {
   ratings: RatingRow[];
   joined: number;
   since: number;
+  /** 아직 참가하지 않은 사람으로 보고 있다 */
+  out?: boolean;
 }
+
+// 주소에 ?as=guest(참가자), ?as=new(처음 온 사람), ?as=host를 붙이면 그 사람으로 본다. 창마다 따로 기억한다
+type Role = "host" | "guest" | "new";
+const asked = new URLSearchParams(location.search).get("as") as Role | null;
+if (asked) window.name = `as:${asked}`;
+const role = (): Role => (location.pathname.startsWith("/tv") ? "host" : ((window.name.match(/^as:(\w+)/)?.[1] as Role) ?? "host"));
 
 const fresh = (): Db => {
   const db = blank();
@@ -68,7 +76,7 @@ const read = (): Db => {
     return fresh();
   }
 };
-const people = (db: Db) => [{ id: "me", nickname: "은호" }, ...BOTS.slice(0, db.joined).map((b) => ({ id: b, nickname: b }))];
+const people = (db: Db) => [...(db.out ? [] : [{ id: "me", nickname: "은호" }]), ...BOTS.slice(0, db.joined).map((b) => ({ id: b, nickname: b }))];
 const song = (id: string, title: string, artist: string | null): Song => ({ id, platform: "youtube", externalId: id, title, artist, thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, startSeconds: 0, durationSeconds: null });
 const inRound = (db: Db) => db.entries.filter((e) => e.round === db.room.theme_round).sort((a, b) => (a.play_order ?? 0) - (b.play_order ?? 0));
 
@@ -76,6 +84,22 @@ const inRound = (db: Db) => db.entries.filter((e) => e.round === db.room.theme_r
 function tick(db: Db) {
   const gone = Date.now() - db.since;
   const { room } = db;
+  // 참가자로 혼자 볼 때는 가짜 호스트(지우)가 알아서 넘긴다
+  if (role() !== "host") {
+    const all = people(db).length;
+    const e = inRound(db)[room.theme_pos];
+    const ready =
+      room.status === "collecting"
+        ? gone > 14000 && !db.out
+        : room.status === "playing" &&
+          (room.theme_phase === "pick" ? gone > 9000 && inRound(db).length >= all : room.theme_phase === "listen" ? gone > 20000 && !!e && db.ratings.filter((r) => r.entry_id === e.id).length >= all - 1 : gone > 20000);
+    if (ready && room.status === "collecting") {
+      room.status = "playing";
+      db.since = Date.now();
+      return;
+    }
+    if (ready) return void step(db, "next", stepKey(room.theme_round, room.theme_phase, room.theme_pos));
+  }
   if (room.status === "collecting") db.joined = Math.max(db.joined, Math.min(BOTS.length, Math.floor(gone / 1500)));
   if (room.status !== "playing") return;
   if (room.theme_phase === "pick")
@@ -102,15 +126,15 @@ function state(db: Db): RoomState {
   const all = people(db);
   return {
     room: { code: CODE, title: db.title, mode: "theme", perPerson: 1, maxSize: 16, clipSeconds: db.clip, showSubmitters: false, status: room.status as RoomState["room"]["status"], participantCount: all.length, entryCount: db.entries.length },
-    isHost: true,
-    isOwner: true,
+    isHost: role() === "host",
+    isOwner: role() === "host",
     canDelete: false,
-    me: { nickname: "은호", entries: now.filter((e) => e.participant_id === "me").map((e) => e.song) },
-    participants: all.map((p) => ({ id: p.id, nickname: p.nickname, realName: null, count: now.filter((e) => e.participant_id === p.id).length, role: p.id === "me" ? "creator" : null })),
+    me: db.out ? null : { nickname: "은호", entries: now.filter((e) => e.participant_id === "me").map((e) => e.song) },
+    participants: all.map((p) => ({ id: p.id, nickname: p.nickname, realName: null, count: now.filter((e) => e.participant_id === p.id).length, role: (role() === "host" ? p.id === "me" : p.id === "지우") ? "creator" : null })),
     hosts: [{ id: "u-me", nickname: "은호", creator: true, joined: true }],
     songs: null,
     bracket: null,
-    theme: themeView(room, db.entries, all, db.ratings, "me", true, (e) => e.song),
+    theme: themeView(room, db.entries, all, db.ratings, db.out ? null : "me", role() === "host", (e) => e.song),
     canReopen: false,
     playlists: [],
     playlistOptions: { spotify: "notConnected", youtube: "notConnected" },
@@ -141,6 +165,8 @@ function step(db: Db, to: string, at: string): string | null {
 
 function handle(method: string, path: string, body: any): [number, unknown] {
   const db = read();
+  if (role() === "new") db.out = true;
+  else if (role() === "guest" || !location.pathname.startsWith("/tv")) db.out = false;
   tick(db);
   const done = (status = 200, data?: unknown): [number, unknown] => {
     localStorage.setItem(KEY, JSON.stringify(db));
@@ -148,7 +174,7 @@ function handle(method: string, path: string, body: any): [number, unknown] {
   };
   const no = (message: string): [number, unknown] => [409, { error: message }];
   if (path === "/rooms" && method === "GET")
-    return done(200, [{ code: CODE, title: db.title, mode: "theme", status: db.room.status, hostName: "은호", participantCount: people(db).length, entryCount: db.entries.length, joined: true, isHost: true, cohost: false, createdAt: 0, cover: null }]);
+    return done(200, [{ code: CODE, title: db.title, mode: "theme", status: db.room.status, hostName: "은호", participantCount: people(db).length, entryCount: db.entries.length, joined: true, isHost: role() === "host", cohost: false, createdAt: 0, cover: null }]);
   if (path === "/rooms") {
     if (body.mode !== "theme") return no("미리보기에서는 '주제 음감회'만 해 볼 수 있어요.");
     Object.assign(db, fresh(), { title: String(body.title || "12월 음감회") });
@@ -158,6 +184,11 @@ function handle(method: string, path: string, body: any): [number, unknown] {
   const [, , code, action, id] = path.split("/");
   if (code !== CODE) return [404, { error: "미리보기에는 DEMO 방만 있어요." }];
   if (action === "state") return done();
+  if (action === "join") {
+    db.out = false;
+    window.name = "as:guest";
+    return done();
+  }
   if (action === "start") {
     if (people(db).length < 2) return no("두 명 이상 들어와야 시작할 수 있어요.");
     db.room.status = "playing";
@@ -210,9 +241,11 @@ localStorage.setItem(`mt:host:${CODE}`, "preview");
 export function PreviewBar() {
   const link = { color: "#000", textDecoration: "underline", padding: "4px 0" };
   return (
-    <div style={{ position: "fixed", left: 8, bottom: location.pathname.startsWith("/tv") ? 8 : "auto", top: location.pathname.startsWith("/tv") ? "auto" : 4, zIndex: 50, display: "flex", gap: 12, alignItems: "center", background: "#ffa42b", color: "#000", borderRadius: 999, padding: "0 12px", fontSize: 12, fontWeight: 700, opacity: 0.9 }}>
+    <div style={{ position: "fixed", left: 8, bottom: location.pathname.startsWith("/tv") ? 8 : "auto", top: location.pathname.startsWith("/tv") ? "auto" : 4, zIndex: 50, display: "flex", gap: 10, whiteSpace: "nowrap", alignItems: "center", background: "#ffa42b", color: "#000", borderRadius: 999, padding: "0 12px", fontSize: 12, fontWeight: 700, opacity: 0.9 }}>
       미리보기
-      <a style={link} href={`/r/${CODE}`}>폰</a>
+      <a style={link} href={`/r/${CODE}?as=host`}>호스트</a>
+      <a style={link} href={`/r/${CODE}?as=guest`}>참가자</a>
+      <a style={link} href={`/r/${CODE}?as=new`}>처음 온 사람</a>
       <a style={link} href={`/tv/${CODE}`}>큰 화면</a>
       {self === top && <a style={link} href="/both.html">나란히</a>}
       <a
