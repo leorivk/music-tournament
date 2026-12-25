@@ -7,9 +7,11 @@ main:not(.tv) :is(h1, h2, h3, h4):has(+ p.muted), .hero h1:has(+ p) { margin-bot
 /* 한 화면을 채우는 아주 큰 제목은 조금 덜 */
 .winner-title, .tv-song-title, .tv-best-title { margin-bottom: 0.22em; }
 
+@media (max-width: 1023px) { .stage .contender-title { margin-bottom: 0.38em; } }
+
 /* 간격은 위에서만 정한다 */
 .contender-artist, .stage .contender-artist, .song-sub, .contender .song-sub, .champion-artist { margin-top: 0; }
-.track-text, .side-room .grow, .room-line .grow, .room-card { gap: 0; }
+.track-text, .side-room-text, .room-line .grow, .room-card { gap: 0; }
 
 /* 두 줄로 넘어가는 제목: 윗줄과 아랫줄이 붙지 않게 */
 .contender-title, .duel-text h2, .listen-title, .shell .listen-title, .room-line-title, .room-card-title { line-height: 1.35; }
