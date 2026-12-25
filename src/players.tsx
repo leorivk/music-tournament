@@ -176,7 +176,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     } else {
       loadSpotify().then((api) => {
         if (cancelled) return;
-        // 만들 때 startAt을 주지 않는다: 주면 seek(0)이 처음이 아니라 거기로 간다
+        // 만들 때 startAt을 주지 않는다: 주면 restart가 처음이 아니라 거기로 간다
         api.createController(mount, { uri: `spotify:track:${song.externalId}`, width: "100%", height: height ?? 152 }, (controller: any) => {
           if (cancelled) {
             controller.destroy?.();
@@ -280,7 +280,9 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
       else aim.current = null;
     }, 1500);
     if (!playingRef.current) p.play?.();
-    if (at || startedRef.current) p.seek?.(at);
+    if (at) p.seek?.(at);
+    // 나오는 중에는 seek(0)이 듣지 않는다
+    else if (startedRef.current) p.restart?.();
   });
 
   const playNow = useRef(() => {});

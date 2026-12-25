@@ -70,3 +70,4 @@
   .start-line { top: 11px; }
 }
 @media (min-width: 1024px) { .start-ends { font-size: 0.875rem; } .start-bar { height: 54px; } .stage-mode .start-at { font-size: 1.5rem; } }
+.preview-note { margin: 0; }
