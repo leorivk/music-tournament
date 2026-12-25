@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { MatchView } from "../shared/types";
 import { generateBracket } from "../worker/bracket";
-import { feeders, layout } from "./bracketLayout";
+import { feeders, HEAD, layout, matchNo } from "./bracketLayout";
 
 function make(n: number): MatchView[] {
   const g = generateBracket(Array.from({ length: n }, (_, i) => ({ id: `s${i}`, owner: `p${i % 5}` })), 32, n);
@@ -19,14 +19,22 @@ describe("대진표 자리", () => {
     const top = new Map(placed.map((p) => [p.m.id, p.top]));
     for (const r of new Set(placed.map((p) => p.m.round))) {
       const tops = placed.filter((p) => p.m.round === r).map((p) => p.top);
-      for (let i = 1; i < tops.length; i++) expect(tops[i] - tops[i - 1]).toBeGreaterThanOrEqual(2.4);
+      for (let i = 1; i < tops.length; i++) expect(tops[i] - tops[i - 1]).toBeGreaterThanOrEqual(2 + HEAD + 0.3);
     }
     for (const { m, top: t } of placed) {
       expect(t).toBeGreaterThanOrEqual(0);
-      expect(t + 2).toBeLessThanOrEqual(height + 1e-9);
+      expect(t + HEAD + 2).toBeLessThanOrEqual(height + 1e-9);
       const f = feeders(all, m);
       if (f.length === 2) expect((top.get(f[0].id)! + top.get(f[1].id)!) / 2).toBeCloseTo(t);
       if (f.length === 1) expect(top.get(f[0].id)!).toBeCloseTo(t + (f[0].idx % 2 ? 0.5 : -0.5));
     }
+  });
+
+  test("대결 번호는 부전승을 빼고 센다", () => {
+    const all = make(10);
+    const no = (r: number) => all.filter((m) => m.round === r && !m.isBye).map((m) => matchNo(all, m));
+    expect(no(0)).toEqual(["1/2", "2/2"]);
+    expect(no(1)).toEqual(["1/4", "2/4", "3/4", "4/4"]);
+    expect(no(3)).toEqual([""]);
   });
 });
