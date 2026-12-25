@@ -3,7 +3,7 @@ import { getPlatformProxy } from "wrangler";
 import type { RoomState } from "../shared/types";
 import worker, { type Env } from "./index";
 
-// 토너먼트가 진행 중일 때: 호스트가 곡의 시작 위치와 듣는 시간을 바꿔도 대진과 고른 결과는 그대로고, 본명은 아무에게도 가지 않는다.
+// 토너먼트가 진행 중일 때: 호스트가 곡의 시작 지점과 듣는 시간을 바꿔도 대진과 고른 결과는 그대로고, 본명은 아무에게도 가지 않는다.
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
 let env: Env;
 type Headers = Record<string, string>;
@@ -46,7 +46,7 @@ test("본명은 시작하기 전까지 만든 사람에게만 간다", async () 
   expect(await names(owner)).not.toContain("본명");
 });
 
-test("진행 중에 시작 위치와 듣는 시간을 바꿔도 대진과 고른 결과는 그대로다", async () => {
+test("진행 중에 시작 지점과 듣는 시간을 바꿔도 대진과 고른 결과는 그대로다", async () => {
   // 시작하기 전(곡 공개)에는 전처럼 바꿀 수 없다
   expect((await call("PATCH", `/rooms/${code}/entries/tune-1`, owner, { startSeconds: 70 })).status).toBe(409);
   await ok("POST", `/rooms/${code}/start`, owner, {});
@@ -59,8 +59,8 @@ test("진행 중에 시작 위치와 듣는 시간을 바꿔도 대진과 고른
   expect(after.room.clipSeconds).toBe(60);
   expect(after.bracket).toEqual(before.bracket);
   expect(after.songs!.map(({ startSeconds: _, ...s }) => s)).toEqual(before.songs!.map(({ startSeconds: _, ...s }) => s));
-  // 스포티파이 곡에는 시작 위치가 없다
-  expect((await ok("PATCH", `/rooms/${code}/entries/tune-3`, owner, { startSeconds: 70 })).songs.find((s: { id: string }) => s.id === "tune-3").startSeconds).toBe(0);
+  // 스포티파이 곡도 똑같다
+  expect((await ok("PATCH", `/rooms/${code}/entries/tune-3`, owner, { startSeconds: 70 })).songs.find((s: { id: string }) => s.id === "tune-3").startSeconds).toBe(70);
   // 진행하는 사람만
   expect((await call("PATCH", `/rooms/${code}/entries/tune-1`, guest, { startSeconds: 5 })).status).toBe(403);
   expect(await names(owner)).not.toContain("본명");

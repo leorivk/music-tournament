@@ -52,8 +52,8 @@ const loadSpotify = once("https://open.spotify.com/embed/iframe-api/v1", (ready)
 });
 
 export interface PlayerHandle {
-  /** 처음(하이라이트 시작점)부터 재생 */
-  playFromStart(): void;
+  /** 시작 지점부터 재생. at을 주면 시작 지점을 거기로 옮겨서 */
+  playFromStart(at?: number): void;
   /** 멈췄으면 이어서, 재생 중이면 멈춤 */
   toggle(): void;
   pause(): void;
@@ -63,8 +63,10 @@ export interface PlayerHandle {
 
 export interface PlayerInfo {
   playing: boolean;
-  /** 스포티파이가 알려 주는 재생 가능 길이(초). 30 근처면 미리듣기만 나오는 것 */
+  /** 플레이어가 알려 주는 재생 가능 길이(초) */
   durationSeconds?: number;
+  /** 스포티파이에 로그인하지 않은 브라우저라 30초 미리듣기만 나온다. 이때는 시작 지점을 따를 수 없어 미리듣기 처음부터 튼다 */
+  preview?: boolean;
   /** 시작점(하이라이트)부터 들은 시간(초) */
   elapsedSeconds?: number;
   /** 정한 시간만큼 다 들었거나 곡이 끝남 */
@@ -105,13 +107,18 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
   const infoRef = useRef(onInfo);
   infoRef.current = onInfo;
 
-  const start = song.platform === "youtube" ? song.startSeconds : 0;
+  const start = song.startSeconds;
   const end = clipSeconds > 0 ? start + clipSeconds : undefined;
   // 트는 도중에 바꿀 수 있는 값이라, 만들어 둔 플레이어는 늘 여기서 읽는다
   const range = useRef({ start, end });
   range.current = { start, end };
   // 멈춘 사이에 듣는 시간이 바뀌었으면, 이어 틀 때 여기서부터 새 시간으로 튼다
   const resumeAt = useRef<number | null>(null);
+  // 스포티파이: 틀라고 한 지점. 거기 닿았다는 소식이 올 때까지, 옮기기 전 자리에서 온 소식은 넘긴다
+  const aim = useRef<{ at: number; since: number; tries: number } | null>(null);
+  // 스포티파이: 만들 때 맞춰 둔 시작 지점. 아직 한 번도 안 튼 동안만
+  const cued = useRef<number | null>(null);
+  const previewOnly = useRef(false);
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -123,6 +130,8 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     playingRef.current = false;
     startedRef.current = false;
     resumeAt.current = null;
+    aim.current = null;
+    previewOnly.current = false;
     const noPlayer = () => {
       if (!cancelled) infoRef.current?.({ playing: false, reloadable: true, error: `${song.platform === "youtube" ? "유튜브" : "스포티파이"}를 불러오지 못했어요.` });
     };
@@ -153,7 +162,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
               if (playing) startedRef.current = true;
               const from = range.current.start;
               const elapsed = Math.max(0, (playerRef.current?.getCurrentTime?.() ?? from) - from);
-              infoRef.current?.({ playing, elapsedSeconds: elapsed, ended: e.data === YT.PlayerState.ENDED });
+              infoRef.current?.({ playing, elapsedSeconds: elapsed, ended: e.data === YT.PlayerState.ENDED, durationSeconds: playerRef.current?.getDuration?.() || undefined });
             },
             onError: (e: any) => infoRef.current?.({ playing: false, error: YT_ERRORS[e.data] ?? "이 영상은 지금 나오지 않아요." }),
           },
@@ -168,27 +177,47 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     } else {
       loadSpotify().then((api) => {
         if (cancelled) return;
-        api.createController(mount, { uri: `spotify:track:${song.externalId}`, width: "100%", height: height ?? 152 }, (controller: any) => {
+        cued.current = range.current.start;
+        // startAt을 만들 때 주면 첫 듣기부터 그 지점에서 나온다(문서에는 loadUri에만 적혀 있지만 실제로 된다. 안 되면 아래에서 옮긴다)
+        api.createController(mount, { uri: `spotify:track:${song.externalId}`, startAt: range.current.start || undefined, width: "100%", height: height ?? 152 }, (controller: any) => {
           if (cancelled) {
             controller.destroy?.();
             return;
           }
           playerRef.current = controller;
           controller.addListener("ready", () => {
-            if (autoPlay || wantedRef.current) controller.play?.();
-            wantedRef.current = false;
+            if (autoPlay || wantedRef.current) playNow.current();
           });
           controller.addListener("playback_update", (e: any) => {
             const { isPaused, isBuffering, position, duration } = e.data ?? {};
-            const end = range.current.end;
-            const playing = !isPaused && !isBuffering;
             playingRef.current = !isPaused;
+            // 미리듣기는 곡의 어느 대목인지 알 수 없어서 늘 미리듣기 처음부터 튼다
+            if (!previewOnly.current && duration > 0 && duration < 35_000 && (song.durationSeconds ?? 0) * 1000 > duration + 5000) {
+              previewOnly.current = true;
+              if (aim.current?.at) return seekSpotify.current(0);
+            }
+            const goal = aim.current;
+            if (goal && duration > 0) {
+              const near = position >= goal.at * 1000 - 1000 && position <= goal.at * 1000 + 4000;
+              if (near || goal.tries > 1) aim.current = null;
+              else {
+                if (Date.now() - goal.since > 1200) {
+                  aim.current = { ...goal, since: Date.now(), tries: goal.tries + 1 };
+                  controller.seek?.(goal.at);
+                }
+                return;
+              }
+            }
+            const from = previewOnly.current ? 0 : range.current.start;
+            const end = range.current.end && range.current.end - range.current.start + from;
+            const playing = !isPaused && !isBuffering;
             if (playing) startedRef.current = true;
-            const reachedEnd = (end && position >= end * 1000) || (duration > 0 && position >= duration - 400 && isPaused);
+            const reachedEnd = (end && position >= end * 1000) || (duration > 0 && (position >= duration - 50 || (isPaused && position >= duration - 400)));
             infoRef.current?.({
               playing: !isPaused && !reachedEnd,
               durationSeconds: duration ? duration / 1000 : undefined,
-              elapsedSeconds: (position ?? 0) / 1000,
+              elapsedSeconds: Math.max(0, (position ?? 0) / 1000 - from),
+              preview: previewOnly.current,
               ended: !!reachedEnd,
             });
             if (end && !isPaused && position >= end * 1000) controller.pause();
@@ -212,15 +241,24 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [song.id, song.externalId, song.platform, tries]);
 
-  // 시작 위치나 듣는 시간을 바꾸면: 나오는 중이면 끊지 않고 이어 가고(시작 위치를 바꿨으면 거기로 옮겨 가고), 멈춰 있으면 다음에 틀 때부터 따른다
+  // 시작 지점이나 듣는 시간을 바꾸면: 나오는 중이면 끊지 않고 이어 가고(시작 지점을 바꿨으면 거기로 옮겨 가고), 멈춰 있으면 다음에 틀 때부터 따른다
   const applied = useRef({ start, end });
   useEffect(() => {
     const was = applied.current;
     applied.current = { start, end };
     const p = playerRef.current;
-    // 스포티파이는 끝낼 때를 위에서 직접 보고, 아직 안 튼 곡은 틀 때 새 값을 쓴다
-    if ((was.start === start && was.end === end) || song.platform !== "youtube" || !startedRef.current || !p?.getCurrentTime) return;
+    // 아직 안 튼 곡은 틀 때 새 값을 쓴다
+    if ((was.start === start && was.end === end) || !startedRef.current || !p) return;
     const moved = was.start !== start;
+    if (song.platform === "spotify") {
+      // 스포티파이는 끝낼 때를 위에서 직접 본다
+      if (!moved) return;
+      if (playingRef.current) return seekSpotify.current(start);
+      startedRef.current = false;
+      infoRef.current?.({ playing: false, elapsedSeconds: 0, ended: true });
+      return;
+    }
+    if (!p.getCurrentTime) return;
     const at = moved ? start : (resumeAt.current ?? p.getCurrentTime());
     const over = !moved && ((!!end && at >= end) || (!playingRef.current && !!was.end && at >= was.end - 0.5));
     if (over || (moved && !playingRef.current)) {
@@ -234,23 +272,33 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     }
   }, [song.platform, song.externalId, start, end]);
 
+  // 스포티파이는 한 번 틀기 시작해야 옮길 수 있다: 멈춰 있으면 먼저 틀고 옮긴다
+  const seekSpotify = useRef((at: number) => {
+    const p = playerRef.current;
+    if (previewOnly.current) at = 0;
+    aim.current = { at, since: Date.now(), tries: 0 };
+    if (!playingRef.current) p.play?.();
+    if (cued.current !== at) p.seek?.(at);
+    cued.current = null;
+  });
+
   const playNow = useRef(() => {});
   useImperativeHandle(
     ref,
     () => {
-      const playFromStart = () => {
+      const playFromStart = (at = start) => {
         const p = playerRef.current;
+        const until = clipSeconds > 0 ? at + clipSeconds : undefined;
+        // 새 시작 지점은 여기서 바로 튼다. 뒤이어 같은 값이 내려와도 다시 틀지 않는다
+        range.current = applied.current = { start: at, end: until };
         resumeAt.current = null;
         wantedRef.current = !p || (song.platform === "youtube" && !p.loadVideoById);
         if (wantedRef.current) return;
         if (song.platform === "youtube") {
-          p.loadVideoById({ videoId: song.externalId, startSeconds: start, endSeconds: end });
-        } else {
-          p.seek?.(0);
-          p.play?.();
-        }
+          p.loadVideoById({ videoId: song.externalId, startSeconds: at, endSeconds: until });
+        } else seekSpotify.current(at);
       };
-      playNow.current = playFromStart;
+      playNow.current = () => playFromStart();
       return {
         playFromStart,
         reload: () => setTries((n) => n + 1),
@@ -270,6 +318,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
         },
         pause() {
           wantedRef.current = false;
+          aim.current = null;
           const p = playerRef.current;
           if (!p) return;
           if (song.platform === "youtube") p.pauseVideo?.();
@@ -278,7 +327,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
         },
       };
     },
-    [song.platform, song.externalId, start, end],
+    [song.platform, song.externalId, start, end, clipSeconds],
   );
 
   return <div ref={hostRef} className={`player player-${song.platform}`} style={height ? { height } : undefined} />;

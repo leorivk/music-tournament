@@ -26,7 +26,7 @@
 @media (max-width: 1023px) {
   .stage .round-label { font-size: 1.625rem; }
   .stage .versus { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .stage .player-frame.youtube { aspect-ratio: auto; height: clamp(120px, calc((100dvh - 490px) / 2), 56vw); }
+  .stage .player-frame.youtube { aspect-ratio: auto; height: clamp(120px, calc((100dvh - 500px) / 2), 56vw); }
   .stage .player-frame.spotify { aspect-ratio: auto; height: 88px; }
   .stage .player-frame.spotify .sp-art { display: none; }
   .stage .contender { gap: 0.55rem; }
@@ -47,15 +47,26 @@
 .art-play:focus-visible { outline: none; }
 .art-play:focus-visible .play-mark { outline: 3px solid #fff; outline-offset: 3px; }
 
-/* 얼마나 들었는지와, 어디부터 트는지 */
-.clip-line { display: flex; align-items: center; gap: 0.5rem; }
-.clip-line .clip-progress { flex: 1; min-width: 0; }
-.tune { flex: none; margin-right: -0.85rem; font-weight: 400; }
-.tune-word { color: var(--text); font-weight: 700; }
 .contender-artist strong { color: var(--text); }
-.listen-settings { display: flex; flex-direction: column; gap: 1.25rem; }
-.listen-settings .start-field label { display: flex; flex-direction: row; gap: 0.35rem; min-width: 0; font-weight: 700; }
-.listen-settings .start-field .ellipsis { min-width: 0; }
-.listen-settings .start-field .nowrap { flex: none; color: var(--muted); font-weight: 400; }
-.listen-settings > label { max-width: 220px; }
-@media (max-width: 1023px) { .stage .clip-line { margin: -0.35rem 0; } }
+
+/* 어디부터 들을지: 곡 전체가 한 줄, 듣는 만큼이 창 */
+.title-line { display: flex; align-items: baseline; gap: 0.75rem; }
+.title-line .contender-title { flex: 1; min-width: 0; }
+.start-at { flex: none; color: var(--muted); font-size: 1.125rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.start-at.moving { color: var(--text); }
+.start-bar { position: relative; height: 50px; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.start-line { position: absolute; left: 0; right: 0; top: 13px; height: 6px; border-radius: 3px; background: var(--raised); }
+.start-window { position: absolute; top: 0; height: 32px; min-width: 14px; border-radius: 8px; overflow: hidden; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 2px var(--muted); cursor: grab; }
+.start-bar.on .start-window, .start-bar.moving .start-window, .start-bar:not(.still):hover .start-window { box-shadow: inset 0 0 0 2px var(--text); }
+.start-bar.moving, .start-bar.moving .start-window { cursor: grabbing; }
+.start-bar.still, .start-bar.still .start-window { cursor: default; }
+.start-window:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.start-heard { height: 100%; background: rgba(255, 255, 255, 0.4); transition: width 0.25s linear; }
+.start-ends { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; color: var(--muted); font-size: 0.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
+@media (max-width: 1023px) {
+  .start-at { font-size: 1rem; }
+  .start-bar { height: 44px; }
+  .start-window { height: 28px; }
+  .start-line { top: 11px; }
+}
+@media (min-width: 1024px) { .start-ends { font-size: 0.875rem; } .start-bar { height: 54px; } .stage-mode .start-at { font-size: 1.5rem; } }

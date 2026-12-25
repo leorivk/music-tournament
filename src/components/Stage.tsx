@@ -7,7 +7,7 @@ import { Bracket } from "./Bracket";
 import { useWide } from "../useWide";
 import { Link } from "../router";
 import { Go } from "./Go";
-import { ListenSettings } from "./ListenSettings";
+import { StartBar } from "./StartBar";
 import { Sheet } from "./Sheet";
 import { originalLink } from "./SongCard";
 import "./stage.css";
@@ -51,8 +51,12 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
   const [playerError, setPlayerError] = useState<Record<Side, PlayerInfo | null>>({ a: null, b: null });
   const [picked, setPicked] = useState<Side | null>(null);
   const [showBracket, setShowBracket] = useState(false);
-  // 시작 위치를 바꾸려고 연 곡
-  const [tuning, setTuning] = useState<Side | null>(null);
+  // 끄는 동안의 시작 지점, 그리고 놓고 나서 저장될 때까지의 시작 지점
+  const [moving, setMoving] = useState<Record<Side, number | null>>({ a: null, b: null });
+  const [chosen, setChosen] = useState<Record<Side, number | null>>({ a: null, b: null });
+  // 이 브라우저에서 미리듣기만 나오는 곡
+  const [preview, setPreview] = useState<Record<Side, boolean>>({ a: false, b: false });
+  const [length, setLength] = useState<Record<Side, number>>({ a: 0, b: 0 });
   const wide = useWide();
   const a = useRef<PlayerHandle>(null);
   const bRef = useRef<PlayerHandle>(null);
@@ -67,7 +71,10 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
     setPlayerError({ a: null, b: null });
     setPicked(null);
     setStarting(null);
-    setTuning(null);
+    setMoving({ a: null, b: null });
+    setChosen({ a: null, b: null });
+    setPreview({ a: false, b: false });
+    setLength({ a: 0, b: 0 });
     setActive("a");
   }, [match?.id]);
 
@@ -82,6 +89,18 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
     },
     [refs],
   );
+  /** 창을 놓은 곳부터 바로 튼다. 저장은 뒤에서 하고, 저장하지 못해도 이 화면에서는 놓은 곳부터 나온다 */
+  async function startFrom(side: Side, song: Song, at: number) {
+    refs[other(side)].current?.pause();
+    refs[side].current?.playFromStart(at);
+    setChosen((v) => ({ ...v, [side]: at }));
+    setProgress((p) => ({ ...p, [side]: null }));
+    setEnded((e) => ({ ...e, [side]: false }));
+    setActive(side);
+    setAsked((v) => ({ ...v, [side]: true }));
+    setStarting(side);
+    if (await act(`/entries/${song.id}`, { startSeconds: at }, "PATCH")) setChosen((v) => (v[side] === at ? { ...v, [side]: null } : v));
+  }
   // 누른 뒤 소리가 나기까지. 끝내 안 나오면 다시 누를 수 있게 듣기로 돌아온다
   useEffect(() => {
     if (!starting) return;
@@ -150,12 +169,14 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
       refs[other(side)].current?.pause();
     }
     if (info.elapsedSeconds !== undefined) {
-      const start = song.platform === "youtube" ? song.startSeconds : 0;
-      const whole = info.durationSeconds ?? song.durationSeconds ?? 0;
-      const total = clip > 0 ? clip : Math.max(0, whole - start);
+      const start = info.preview ? 0 : song.startSeconds;
+      const whole = Math.max(0, (info.durationSeconds ?? song.durationSeconds ?? 0) - start);
+      const total = clip > 0 && whole > 0 ? Math.min(clip, whole) : clip || whole;
       const elapsed = total > 0 ? Math.min(info.elapsedSeconds, total) : info.elapsedSeconds;
       setProgress((p) => ({ ...p, [side]: { elapsed, total } }));
     }
+    if (info.preview) setPreview((p) => (p[side] ? p : { ...p, [side]: true }));
+    else if (info.durationSeconds) setLength((l) => (l[side] ? l : { ...l, [side]: info.durationSeconds! }));
     if (info.ended) setEnded((e) => ({ ...e, [side]: true }));
     if (info.error) setPlayerError((e) => ({ ...e, [side]: info }));
     else if (info.playing) setPlayerError((e) => (e[side] ? { ...e, [side]: null } : e));
@@ -197,7 +218,11 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
       {pair.a && pair.b && match ? (
         <div className="versus" key={match.id}>
           {(["a", "b"] as Side[]).map((side) => {
-            const song = pair[side]!;
+            const saved = pair[side]!;
+            const song = chosen[side] === null ? saved : { ...saved, startSeconds: chosen[side]! };
+            const from = moving[side] ?? song.startSeconds;
+            const duration = song.durationSeconds || length[side];
+            const heardSoFar = progress[side];
             const cls = ["contender", playing[side] ? "playing" : "", picked === side ? "picked" : picked ? "dim" : ""].filter(Boolean).join(" ");
             const card = (
               <div key={side} className={cls}>
@@ -227,9 +252,12 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                   )}
                 </div>
                 <div className="contender-head">
-                  <h2 className="contender-title" title={song.title}>
-                    {song.title}
-                  </h2>
+                  <div className="title-line">
+                    <h2 className="contender-title" title={song.title}>
+                      {song.title}
+                    </h2>
+                    <span className={`start-at${moving[side] !== null ? " moving" : ""}`}>{from ? `${fmtTime(from)}부터` : "처음부터"}</span>
+                  </div>
                   {(song.artist || song.submitter) && (
                     <p className="contender-artist">
                       {song.submitter && <strong>{song.submitter} 님이 낸 곡</strong>}
@@ -238,16 +266,23 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                     </p>
                   )}
                 </div>
-                <div className="clip-line">
-                  <ClipProgress progress={progress[side] ?? { elapsed: 0, total: clip }} playing={playing[side]} />
-                  {/* 시작 위치는 유튜브 곡에만 있다 */}
-                  {song.platform === "youtube" && (
-                    <button className="ghost small tune" onClick={() => setTuning(side)} aria-haspopup="dialog" aria-label={`${song.title} 시작 위치 바꾸기`}>
-                      {song.startSeconds ? `${fmtTime(song.startSeconds)}부터` : "처음부터"}
-                      <span className="tune-word">바꾸기</span>
-                    </button>
-                  )}
-                </div>
+                {/* 곡 길이를 모르면 틀어 봐야 알 수 있다. 그전에는 들은 시간만 */}
+                {duration ? (
+                  <StartBar
+                    title={song.title}
+                    start={song.startSeconds}
+                    clip={clip}
+                    duration={duration}
+                    heard={heardSoFar?.total ? heardSoFar.elapsed / heardSoFar.total : 0}
+                    playing={playing[side]}
+                    disabled={!!picked}
+                    onMove={(at) => setMoving((v) => ({ ...v, [side]: at }))}
+                    onPick={(at) => void startFrom(side, song, at)}
+                  />
+                ) : (
+                  <ClipProgress progress={heardSoFar ?? { elapsed: 0, total: clip }} playing={playing[side]} />
+                )}
+                {preview[side] && <p className="hint">지금은 30초 미리듣기만 나와요. 이 브라우저에서 스포티파이에 로그인하면 전체가 나와요</p>}
                 {playerError[side] && (
                   <p className="error small" role="alert">
                     {playerError[side].error}
@@ -283,11 +318,6 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
         <p className="muted center">다음 대결을 준비하고 있어요</p>
       )}
 
-      {tuning && pair[tuning] && (
-        <Sheet title="시작 위치" onClose={() => setTuning(null)}>
-          <ListenSettings only={pair[tuning]!.id} state={state} act={act} busy={busy} flash={flash} />
-        </Sheet>
-      )}
       {showBracket && (
         <Sheet title="대진표" wide onClose={() => setShowBracket(false)}>
           <Bracket data={b} songs={songs} />
