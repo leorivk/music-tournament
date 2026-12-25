@@ -121,7 +121,7 @@ function Rounds({ data, songs }: Props) {
           </button>
         ))}
       </div>
-      {pairs && <p className="muted small">선으로 이어진 두 판의 이긴 곡끼리 {next}에서 만나요</p>}
+      {pairs && <p className="muted small">선으로 이어진 두 대결의 이긴 곡끼리 {next}에서 만나요</p>}
       {groups
         .filter((g) => g.from.length)
         .map((g) => {
@@ -134,7 +134,7 @@ function Rounds({ data, songs }: Props) {
               ))}
               {wait && (
                 <p className="br-wait">
-                  <span>{next}에서</span> <Name song={wait} />
+                  <span>이기면 {next}에서</span> <Name song={wait} />
                 </p>
               )}
             </div>
