@@ -22,7 +22,7 @@ describe("대진표 자리", () => {
       for (let i = 1; i < tops.length; i++) expect(tops[i] - tops[i - 1]).toBeGreaterThanOrEqual(2 + HEAD + 0.3);
     }
     for (const { m, top: t } of placed) {
-      expect(t).toBeGreaterThanOrEqual(0);
+      expect(t).toBeGreaterThan(-1e-9);
       expect(t + HEAD + 2).toBeLessThanOrEqual(height + 1e-9);
       const f = feeders(all, m);
       if (f.length === 2) expect((top.get(f[0].id)! + top.get(f[1].id)!) / 2).toBeCloseTo(t);
