@@ -1,4 +1,32 @@
 // 미리보기 브랜치 전용. 유튜브·스포티파이가 막힌 곳에서도 재생되는 척한다. play=1 제 속도, quick 열 배, dead 플레이어를 못 받음, blocked 곡마다 재생 막힘
+/** 스포티파이에 로그인한 척: 215초짜리 곡 전체가 나온다. 한 번 틀기 전의 seek는 진짜처럼 듣지 않는다 */
+function spotify(mount: HTMLElement, o: any, speed: number) {
+  const on: Record<string, ((e: any) => void)[]> = {};
+  const el = document.createElement("div");
+  el.style.cssText = `width:100%;height:${o.height}px;background:#1e3264;border-radius:12px`;
+  mount.replaceWith(el);
+  let at = (o.startAt ?? 0) * 1000;
+  let paused = true;
+  let started = false;
+  const say = () => on.playback_update?.forEach((f) => f({ data: { isPaused: paused, isBuffering: false, position: at, duration: 215000, playingURI: o.uri } }));
+  const timer = window.setInterval(() => {
+    if (paused) return;
+    at = Math.min(215000, at + 250 * speed);
+    if (at >= 215000) paused = true;
+    say();
+  }, 250);
+  setTimeout(() => on.ready?.forEach((f) => f({})), 300);
+  const go = (p: boolean) => ((paused = p), setTimeout(say, 60));
+  return {
+    addListener: (n: string, f: (e: any) => void) => (on[n] ??= []).push(f),
+    play: () => ((started = true), go(false)),
+    pause: () => go(true),
+    togglePlay: () => go(!paused),
+    seek: (s: number) => started && setTimeout(() => ((at = s * 1000), say()), 120),
+    destroy: () => (clearInterval(timer), el.remove()),
+  };
+}
+
 type Cb = Record<string, ((e: any) => void) | undefined>;
 export function installFakePlayer(mode: string) {
   if (!mode) return;
@@ -66,7 +94,7 @@ export function installFakePlayer(mode: string) {
         if (node.src.includes("youtube")) {
           window.YT = { Player, PlayerState: State };
           window.onYouTubeIframeAPIReady?.();
-        }
+        } else window.onSpotifyIframeApiReady?.({ createController: (m: HTMLElement, o: any, cb: (c: any) => void) => cb(spotify(m, o, speed)) });
       }, 200);
       return node;
     }

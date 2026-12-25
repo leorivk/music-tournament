@@ -164,8 +164,15 @@ export async function seed(scene: string): Promise<Seeded> {
       code = await make(host, TITLE, "tournament");
       return { path: R(code), me: asMe, guest: b, code, bots: { code, friends: [], coming: hs(isHost ? four : [b, c, d]), host: isHost ? undefined : host.h } };
     } else {
-      const to = who === "late" ? "playing" : at === "reveal" ? "revealed" : at === "play" ? "playing" : at === "last" ? "late" : at === "done" || at === "list" ? "finished" : "collecting";
+      const to = who === "late" ? "playing" : at === "reveal" ? "revealed" : at === "play" || at === "mixed" ? "playing" : at === "last" ? "late" : at === "done" || at === "list" ? "finished" : "collecting";
       code = await tournament(host, others, to, { skip: at === "" || at === "collect" ? [me, d] : at === "half" ? [d] : [], half: at === "half" ? me : undefined });
+      runSql("UPDATE entries SET duration_seconds = 180 + (rowid * 37) % 110");
+      // 진짜 스포티파이 곡 하나와 유튜브 곡 하나가 겨루는 판
+      if (at === "mixed") {
+        const s = await state(code, host.h);
+        const now = s.bracket.matches.find((x: any) => x.id === s.bracket.currentMatchId);
+        runSql("UPDATE entries SET platform = 'spotify', external_id = '4cOdK2wGLETKBW3PvgPWqT', title = 'Never Gonna Give You Up', artist = 'Rick Astley', thumbnail = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg', duration_seconds = 214, start_seconds = 43 WHERE id = ?", now.b);
+      }
       if (at === "list") {
         for (const p of ["spotify", "youtube"]) runSql("INSERT OR REPLACE INTO oauth_accounts (provider, account_name, access_token, access_expires, refresh_token, connected_at) VALUES (?, ?, ?, ?, ?, ?)", p, "모임 계정", "x", Date.now() + 9e9, "x", Date.now());
         await call("POST", `/rooms/${code}/playlists`, host.h, { providers: ["spotify"] });
