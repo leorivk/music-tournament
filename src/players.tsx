@@ -115,7 +115,8 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
   // 멈춘 사이에 듣는 시간이 바뀌었으면, 이어 틀 때 여기서부터 새 시간으로 튼다
   const resumeAt = useRef<number | null>(null);
   // 스포티파이: 틀라고 한 지점. 거기 닿았다는 소식이 올 때까지, 옮기기 전 자리에서 온 소식은 넘긴다
-  const aim = useRef<{ at: number; since: number; tries: number } | null>(null);
+  const aim = useRef<number | null>(null);
+  const aimTimer = useRef(0);
   // 스포티파이: 만들 때 맞춰 둔 시작 지점. 아직 한 번도 안 튼 동안만
   const cued = useRef<number | null>(null);
   const previewOnly = useRef(false);
@@ -190,23 +191,17 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
           });
           controller.addListener("playback_update", (e: any) => {
             const { isPaused, isBuffering, position, duration } = e.data ?? {};
-            playingRef.current = !isPaused;
+            // 끝까지 간 곡은 멈췄다는 말 없이 끝에 서 있기도 한다
+            playingRef.current = !isPaused && !(duration > 0 && position >= duration - 50);
             // 미리듣기는 곡의 어느 대목인지 알 수 없어서 늘 미리듣기 처음부터 튼다
             if (!previewOnly.current && duration > 0 && duration < 35_000 && (song.durationSeconds ?? 0) * 1000 > duration + 5000) {
               previewOnly.current = true;
-              if (aim.current?.at) return seekSpotify.current(0);
+              if (aim.current) return seekSpotify.current(0);
             }
-            const goal = aim.current;
-            if (goal && duration > 0) {
-              const near = position >= goal.at * 1000 - 1000 && position <= goal.at * 1000 + 4000;
-              if (near || goal.tries > 1) aim.current = null;
-              else {
-                if (Date.now() - goal.since > 1200) {
-                  aim.current = { ...goal, since: Date.now(), tries: goal.tries + 1 };
-                  controller.seek?.(goal.at);
-                }
-                return;
-              }
+            if (aim.current !== null) {
+              if (position < aim.current * 1000 - 1000 || position > aim.current * 1000 + 4000) return;
+              // 거기 닿았어도 소리가 나기 시작해야 다 된 것이다
+              if (!isPaused && !isBuffering) aim.current = null;
             }
             const from = previewOnly.current ? 0 : range.current.start;
             const end = range.current.end && range.current.end - range.current.start + from;
@@ -229,6 +224,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     return () => {
       cancelled = true;
       window.clearInterval(ytTimer);
+      window.clearTimeout(aimTimer.current);
       try {
         if (song.platform === "youtube") playerRef.current?.destroy?.();
         else playerRef.current?.destroy?.();
@@ -273,10 +269,18 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
   }, [song.platform, song.externalId, start, end]);
 
   // 스포티파이는 한 번 틀기 시작해야 옮길 수 있다: 멈춰 있으면 먼저 틀고 옮긴다
-  const seekSpotify = useRef((at: number) => {
+  // 그래도 거기서 안 나오면 두 번까지 다시 해 본다
+  const seekSpotify = useRef((at: number, again = 2) => {
     const p = playerRef.current;
+    if (!p) return;
     if (previewOnly.current) at = 0;
-    aim.current = { at, since: Date.now(), tries: 0 };
+    aim.current = at;
+    window.clearTimeout(aimTimer.current);
+    aimTimer.current = window.setTimeout(() => {
+      if (aim.current === null) return;
+      if (again) seekSpotify.current(at, again - 1);
+      else aim.current = null;
+    }, 1500);
     if (!playingRef.current) p.play?.();
     if (cued.current !== at) p.seek?.(at);
     cued.current = null;
