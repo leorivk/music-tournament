@@ -69,5 +69,8 @@
   .start-window { height: 28px; }
   .start-line { top: 11px; }
 }
+/* 제목 줄 수가 달라도 두 막대가 나란하게 */
+.start-bar { margin-top: auto; }
+.start-bar ~ .contender-actions { margin-top: 0; }
 @media (min-width: 1024px) { .start-ends { font-size: 0.875rem; } .start-bar { height: 54px; } .stage-mode .start-at { font-size: 1.5rem; } }
 .preview-note { margin: 0; }
