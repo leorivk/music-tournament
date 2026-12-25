@@ -282,7 +282,8 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
       else aim.current = null;
     }, 1500);
     if (!playingRef.current) p.play?.();
-    if (cued.current !== at) p.seek?.(at);
+    // 0을 주면 만들 때 준 startAt으로 가 버려서, 처음은 0에 아주 가까운 값으로 간다
+    if (cued.current !== at) p.seek?.(at || 0.01);
     cued.current = null;
   });
 
