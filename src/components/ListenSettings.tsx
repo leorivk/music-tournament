@@ -12,7 +12,7 @@ function facing(state: RoomState): Song[] {
   return [m?.a, m?.b].flatMap((id) => (state.songs ?? []).find((s) => s.id === id) ?? []).filter((s) => s.platform === "youtube");
 }
 
-/** 토너먼트를 진행하면서 바꾸는 것 둘: 곡을 어디부터 틀지, 얼마나 들을지. only를 주면 그 곡만 */
+/** 토너먼트를 진행하면서 바꾸는 것: 곡마다 어디부터 틀지, 그리고 방 전체의 듣는 시간. only를 주면 그 곡의 시작 위치만 */
 export function ListenSettings({ only, ...props }: Props & { only?: string }) {
   const songs = facing(props.state).filter((s) => !only || s.id === only);
   return (
@@ -20,7 +20,7 @@ export function ListenSettings({ only, ...props }: Props & { only?: string }) {
       {songs.map((s) => (
         <StartTime key={s.id} song={s} {...props} />
       ))}
-      <ClipTime {...props} />
+      {!only && <ClipTime {...props} />}
     </div>
   );
 }

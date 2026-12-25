@@ -51,7 +51,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
   const [playerError, setPlayerError] = useState<Record<Side, PlayerInfo | null>>({ a: null, b: null });
   const [picked, setPicked] = useState<Side | null>(null);
   const [showBracket, setShowBracket] = useState(false);
-  // 듣기 설정을 연 곡
+  // 시작 위치를 바꾸려고 연 곡
   const [tuning, setTuning] = useState<Side | null>(null);
   const wide = useWide();
   const a = useRef<PlayerHandle>(null);
@@ -242,7 +242,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                   <ClipProgress progress={progress[side] ?? { elapsed: 0, total: clip }} playing={playing[side]} />
                   {/* 시작 위치는 유튜브 곡에만 있다 */}
                   {song.platform === "youtube" && (
-                    <button className="ghost small tune" onClick={() => setTuning(side)} aria-haspopup="dialog" aria-label={`${song.title} 시작 위치와 듣는 시간 바꾸기`}>
+                    <button className="ghost small tune" onClick={() => setTuning(side)} aria-haspopup="dialog" aria-label={`${song.title} 시작 위치 바꾸기`}>
                       {song.startSeconds ? `${fmtTime(song.startSeconds)}부터` : "처음부터"}
                       <span className="tune-word">바꾸기</span>
                     </button>
@@ -284,7 +284,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
       )}
 
       {tuning && pair[tuning] && (
-        <Sheet title="듣기 설정" onClose={() => setTuning(null)}>
+        <Sheet title="시작 위치" onClose={() => setTuning(null)}>
           <ListenSettings only={pair[tuning]!.id} state={state} act={act} busy={busy} flash={flash} />
         </Sheet>
       )}
