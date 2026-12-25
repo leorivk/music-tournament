@@ -7,7 +7,6 @@
 .round-ranking li.win .rr-rank, .round-ranking li.win .rr-score, .standings li.top .st-rank, .standings li.top .st-wins { color: var(--text); }
 .champion-badge { background: var(--text); color: var(--bg); }
 .side-room.active .side-room-title { color: var(--text); }
-.bracket-match.current { box-shadow: 0 0 0 1px var(--text) inset; }
 .pickers li.in .tick, .people li.full .tick, .todo > li.done::before { background: var(--text); }
 .pickers li.in .tick::after { border-color: var(--bg); }
 .todo > li.done::before { color: var(--bg); }
