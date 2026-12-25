@@ -27,7 +27,7 @@
   overflow-x: auto; padding: 0.2rem 0.2rem 0.4rem;
 }
 /* 창에서는 되도록 스크롤 없이 다 보이게 글자 크기를 높이에 맞춘다 */
-.sheet .br-tree { font-size: clamp(0.8125rem, calc((94vh - 8.5rem) / (var(--rows) * 2.3 + 1)), 1.0625rem); }
+.sheet .br-tree { font-size: clamp(0.8125rem, calc((94vh - 9.75rem) / (var(--rows) * 2.3 + 1)), 1.0625rem); }
 .br-col { min-width: 0; }
 .br-col h4 { display: flex; align-items: baseline; gap: 0.6em; height: 2.2em; font-size: 1em; color: var(--muted); white-space: nowrap; }
 .br-col h4.at { color: var(--text); }
@@ -38,7 +38,7 @@
 .br-col:last-child svg { display: none; }
 .br-lane path { stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .br-lane path.went { stroke: var(--text); }
-@media (min-width: 1600px) { .sheet .br-tree { font-size: clamp(0.875rem, calc((94vh - 8.5rem) / (var(--rows) * 2.3 + 1)), 1.5rem); } }
+@media (min-width: 1600px) { .sheet .br-tree { font-size: clamp(0.875rem, calc((94vh - 9.75rem) / (var(--rows) * 2.3 + 1)), 1.5rem); } }
 
 /* 폰: 라운드 하나씩 */
 .br-rounds { --s: 2.75rem; display: flex; flex-direction: column; gap: 1rem; }
