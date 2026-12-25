@@ -65,3 +65,12 @@ test("진행 중에 시작 지점과 듣는 시간을 바꿔도 대진과 고른
   expect((await call("PATCH", `/rooms/${code}/entries/tune-1`, guest, { startSeconds: 5 })).status).toBe(403);
   expect(await names(owner)).not.toContain("본명");
 });
+
+test("새 토너먼트 방은 낸 사람 닉네임이 켜진 채로 시작한다", async () => {
+  const made = async (mode: string) => {
+    const r = (await ok("POST", "/rooms", owner, { title: "새 방", mode })).code;
+    return ((await ok("GET", `/rooms/${r}/state`, owner)) as RoomState).room.showSubmitters;
+  };
+  expect(await made("tournament")).toBe(true);
+  expect(await made("theme")).toBe(false);
+});

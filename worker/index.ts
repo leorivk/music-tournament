@@ -381,9 +381,9 @@ async function createRoom(env: Env, request: Request): Promise<Response> {
     const id = crypto.randomUUID();
     try {
       await env.DB.prepare(
-        "INSERT INTO rooms (id, code, title, host_token, host_user_id, per_person, max_size, clip_seconds, status, show_submitters, created_at, mode, theme_prompts) VALUES (?, ?, ?, ?, ?, 2, 16, ?, 'collecting', 0, ?, ?, ?)",
+        "INSERT INTO rooms (id, code, title, host_token, host_user_id, per_person, max_size, clip_seconds, status, show_submitters, created_at, mode, theme_prompts) VALUES (?, ?, ?, ?, ?, 2, 16, ?, 'collecting', ?, ?, ?, ?)",
       )
-        .bind(id, code, title, hostToken, user.id, theme ? 90 : 30, now(), theme ? "theme" : "tournament", theme ? JSON.stringify(Array(START_ROUNDS).fill("")) : null)
+        .bind(id, code, title, hostToken, user.id, theme ? 90 : 30, theme ? 0 : 1, now(), theme ? "theme" : "tournament", theme ? JSON.stringify(Array(START_ROUNDS).fill("")) : null)
         .run();
     } catch (err) {
       if (String(err).includes("UNIQUE")) continue;
