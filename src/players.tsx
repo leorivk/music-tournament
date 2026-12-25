@@ -117,8 +117,6 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
   // 스포티파이: 틀라고 한 지점. 거기 닿았다는 소식이 올 때까지, 옮기기 전 자리에서 온 소식은 넘긴다
   const aim = useRef<number | null>(null);
   const aimTimer = useRef(0);
-  // 스포티파이: 만들 때 맞춰 둔 시작 지점. 아직 한 번도 안 튼 동안만
-  const cued = useRef<number | null>(null);
   const previewOnly = useRef(false);
 
   useEffect(() => {
@@ -178,9 +176,8 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
     } else {
       loadSpotify().then((api) => {
         if (cancelled) return;
-        cued.current = range.current.start;
-        // startAt을 만들 때 주면 첫 듣기부터 그 지점에서 나온다(문서에는 loadUri에만 적혀 있지만 실제로 된다. 안 되면 아래에서 옮긴다)
-        api.createController(mount, { uri: `spotify:track:${song.externalId}`, startAt: range.current.start || undefined, width: "100%", height: height ?? 152 }, (controller: any) => {
+        // 만들 때 startAt을 주지 않는다: 주면 seek(0)이 처음이 아니라 거기로 간다
+        api.createController(mount, { uri: `spotify:track:${song.externalId}`, width: "100%", height: height ?? 152 }, (controller: any) => {
           if (cancelled) {
             controller.destroy?.();
             return;
@@ -196,6 +193,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
             // 미리듣기는 곡의 어느 대목인지 알 수 없어서 늘 미리듣기 처음부터 튼다
             if (!previewOnly.current && duration > 0 && duration < 35_000 && (song.durationSeconds ?? 0) * 1000 > duration + 5000) {
               previewOnly.current = true;
+              startedRef.current = true;
               if (aim.current) return seekSpotify.current(0);
             }
             if (aim.current !== null) {
@@ -282,9 +280,7 @@ export const SongPlayer = forwardRef<PlayerHandle, Props>(function SongPlayer({ 
       else aim.current = null;
     }, 1500);
     if (!playingRef.current) p.play?.();
-    // 0을 주면 만들 때 준 startAt으로 가 버려서, 처음은 0에 아주 가까운 값으로 간다
-    if (cued.current !== at) p.seek?.(at || 0.01);
-    cued.current = null;
+    if (at || startedRef.current) p.seek?.(at);
   });
 
   const playNow = useRef(() => {});
