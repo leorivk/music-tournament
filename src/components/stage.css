@@ -10,6 +10,7 @@
 .contender .player-frame { border-radius: 12px; box-shadow: 0 0 0 0 transparent; transition: box-shadow 0.2s; }
 .contender.playing, .contender.picked { box-shadow: none; }
 .contender.playing .player-frame, .contender.picked .player-frame { box-shadow: 0 0 0 3px var(--text); }
+.contender-head { margin-bottom: 0.4rem; }
 .contender-title { min-height: 0; }
 .contender-artist { color: var(--muted); margin-top: 0.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .contender-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.5rem; }
@@ -29,7 +30,8 @@
   .stage .player-frame.youtube { aspect-ratio: auto; height: clamp(120px, calc((100dvh - 560px) / 2), 56vw); }
   .stage .player-frame.spotify { aspect-ratio: auto; height: 88px; }
   .stage .player-frame.spotify .sp-art { display: none; }
-  .stage .contender { gap: 0.7rem; }
+  .stage .contender { gap: 0.6rem; }
+  .stage .contender-head { margin-bottom: 0.2rem; }
   .stage .contender-title { font-size: 1.125rem; -webkit-line-clamp: 1; }
   .stage .contender-artist { font-size: 0.875rem; margin: 0; }
   .stage .clip-progress { min-height: 1rem; }
@@ -39,7 +41,7 @@
 }
 @media (min-width: 1024px) {
   .shell main.page.focus { padding: 0.75rem 2rem 1.5rem; }
-  .stage-mode .player-frame { max-height: max(200px, calc(100vh - 400px)); }
+  .stage-mode .player-frame { max-height: max(200px, calc(100vh - 420px)); }
   .stage .vs { align-self: start; margin-top: clamp(80px, 24vh, 260px); }
   .stage-top .back { font-size: 1rem; }
 }
