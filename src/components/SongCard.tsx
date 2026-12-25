@@ -15,10 +15,12 @@ export function SongCard({ song, children, tag, top }: { song: Song; children?: 
         <div className="song-title" title={song.title}>
           {song.title}
         </div>
-        <div className="song-sub">
-          {song.artist && <span>{song.artist}</span>}
-          {song.startSeconds > 0 && <span>{fmtTime(song.startSeconds)}부터</span>}
-        </div>
+        {(song.artist || song.startSeconds > 0) && (
+          <div className="song-sub">
+            {song.artist && <span>{song.artist}</span>}
+            {song.startSeconds > 0 && <span>{fmtTime(song.startSeconds)}부터</span>}
+          </div>
+        )}
         {song.submitter && <div className="submitter">{song.submitter}</div>}
       </div>
       {tag && <div className={`song-tag${top ? " top" : ""}`}>{tag}</div>}
