@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { BracketData, MatchView, Song } from "../../shared/types";
-import { feeders, layout, type Line } from "../bracketLayout";
+import { feeders, HEAD, layout, matchNo, type Line } from "../bracketLayout";
 import { fillThumb } from "../thumb";
 import { useWide } from "../useWide";
 import "./bracket.css";
@@ -12,7 +12,7 @@ export function Bracket(props: Props) {
   return useWide() ? <Tree {...props} /> : <Rounds {...props} />;
 }
 
-function Match({ m, data, songs, style }: Props & { m: MatchView; style?: CSSProperties }) {
+function Match({ m, data, songs, label, champ, style }: Props & { m: MatchView; label: string; champ?: boolean; style?: CSSProperties }) {
   const now = m.id === data.currentMatchId;
   const ref = useRef<HTMLDivElement>(null);
   // 열 때 한 번만. 다음 대결로 넘어갈 때마다 옮기면 보던 화면이 튄다
@@ -22,14 +22,19 @@ function Match({ m, data, songs, style }: Props & { m: MatchView; style?: CSSPro
   }, []);
   return (
     <div ref={ref} className={`br-match${now ? " now" : ""}${!m.a && !m.b ? " empty" : ""}`} style={style}>
-      {now && <span className="br-now">지금</span>}
+      {(label || now) && (
+        <div className="br-head">
+          <span>{label}</span>
+          {now && <span>지금</span>}
+        </div>
+      )}
       {(["a", "b"] as const).map((side) => {
         const id = m[side];
         const won = !!m.winner && m.winner === id;
         return (
           <div key={side} className={`br-slot${won ? " win" : m.winner ? " lose" : ""}`}>
             {id ? <Name song={songs[id]} /> : <span className="sr-only">아직 안 정해졌어요</span>}
-            {won && data.champion === id && m.round === data.roundLabels.length - 1 ? <span className="br-champ">우승</span> : won && <span className="sr-only">이김</span>}
+            {won && champ && data.champion === id ? <span className="br-champ">우승</span> : won && <span className="sr-only">이김</span>}
           </div>
         );
       })}
@@ -66,20 +71,18 @@ const path = ({ from, to }: Line) => {
 
 function Tree({ data, songs }: Props) {
   const { placed, lines, height } = layout(data.matches);
-  const at = nowRound(data);
+  const final = placed[placed.length - 1];
+  const middle = final.top + HEAD + 1;
+  const champion = data.champion ? songs[data.champion] : undefined;
   return (
-    <div className="bracket br-tree" style={{ "--rounds": data.roundLabels.length, "--rows": height, "--reach": REACH } as CSSProperties}>
+    <div className="bracket br-tree" style={{ "--rounds": data.roundLabels.length + 1, "--rows": height, "--reach": REACH, "--head": HEAD } as CSSProperties}>
       {data.roundLabels.map((label, r) => (
         <section className="br-col" key={r} aria-label={label}>
-          <h4 className={r === at ? "at" : undefined}>
-            {label}
-            {r === 0 && byes(data) > 0 && <span>{byes(data)}곡은 바로 올라가요</span>}
-          </h4>
           <div className="br-lane">
             {placed
               .filter((p) => p.m.round === r)
               .map((p) => (
-                <Match key={p.m.id} m={p.m} data={data} songs={songs} style={{ "--top": p.top } as CSSProperties} />
+                <Match key={p.m.id} m={p.m} data={data} songs={songs} label={`${label} ${matchNo(data.matches, p.m)}`.trim()} style={{ "--top": p.top } as CSSProperties} />
               ))}
             <svg viewBox={`0 0 ${REACH} ${height}`} aria-hidden>
               {lines
@@ -88,10 +91,21 @@ function Tree({ data, songs }: Props) {
                 .map((l) => (
                   <path key={l.from} d={path(l)} className={l.decided ? "went" : undefined} />
                 ))}
+              {r === final.m.round && <path d={path({ round: r, from: middle, to: middle, decided: !!champion })} className={champion ? "went" : undefined} />}
             </svg>
           </div>
         </section>
       ))}
+      <section className="br-col" aria-label="우승">
+        <div className="br-lane">
+          <div className={`br-match br-winner${champion ? " done" : " empty"}`} style={{ "--top": final.top } as CSSProperties}>
+            <div className="br-head">
+              <span>우승</span>
+            </div>
+            <div className="br-crown">{champion ? <Name song={champion} /> : <span className="sr-only">아직 안 정해졌어요</span>}</div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
@@ -131,7 +145,7 @@ function Rounds({ data, songs }: Props) {
           return (
             <div className={`br-group${g.next && g.from.length === 2 ? " pair" : ""}`} key={g.next?.id ?? "last"}>
               {g.from.map((m) => (
-                <Match key={m.id} m={m} data={data} songs={songs} />
+                <Match key={m.id} m={m} data={data} songs={songs} label={matchNo(data.matches, m)} champ />
               ))}
               {wait && (
                 <p className="br-wait">
