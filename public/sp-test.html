@@ -25,4 +25,8 @@ b("loadUri 12 play", function () { c.loadUri(A, false, 12); c.play(); });
 b("loadEntity 12 play", function () { c.loadEntity(A, false, 12); c.play(); });
 b("seek10 play", function () { c.seek(10); c.play(); });
 b("play seek10", function () { c.play(); c.seek(10); });
+b("play seek0", function () { c.play(); c.seek(0); });
+b("restart", function () { c.restart(); });
+b("play restart", function () { c.play(); c.restart(); });
+b("play seek1", function () { c.play(); c.seek(1); });
 </script>
