@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8" /><title>스포티파이 시험</title>
+<style>body{font:14px sans-serif;margin:12px} button{margin:3px;padding:8px} pre{height:420px;overflow:auto;background:#eee;padding:8px}</style>
+<div id="box"></div><div id="bs"></div><pre id="log" aria-label="기록"></pre>
+<script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
+<script>
+var A = "spotify:track:4cOdK2wGLETKBW3PvgPWqT", c, t0 = Date.now(), last = "", lastAt = 0;
+function log(s) { var l = document.getElementById("log"); l.textContent = ((Date.now() - t0) / 1000).toFixed(1) + " " + s + "\n" + l.textContent; }
+function b(name, f) { var e = document.createElement("button"); e.textContent = name; e.onclick = function () { log("== " + name); try { f(); } catch (x) { log("ERR " + x); } }; document.getElementById("bs").append(e); }
+window.onSpotifyIframeApiReady = function (api) {
+  api.createController(document.getElementById("box"), { uri: A, width: "100%", height: 152 }, function (k) {
+    c = k; log("controller: " + Object.getOwnPropertyNames(Object.getPrototypeOf(k)).join(","));
+    ["ready", "playback_started", "error"].forEach(function (n) { k.addListener(n, function (e) { log(n + " " + JSON.stringify(e && e.data)); }); });
+    k.addListener("playback_update", function (e) { var d = e.data, s = d.isPaused + "/" + d.isBuffering + "/" + d.duration; if (s !== last || Date.now() - lastAt > 1000) { last = s; lastAt = Date.now(); log("update " + JSON.stringify(d)); } });
+  });
+};
+b("play", function () { c.play(); }); b("pause", function () { c.pause(); }); b("resume", function () { c.resume(); });
+b("seek60", function () { c.seek(60); }); b("seek10", function () { c.seek(10); });
+b("loadUri startAt60", function () { c.loadUri(A, false, 60); });
+b("loadUri startAt60 play", function () { c.loadUri(A, false, 60); c.play(); });
+b("loadEntity startAt60", function () { c.loadEntity && c.loadEntity(A, false, 60); });
+b("seek60 play", function () { c.seek(60); c.play(); });
+</script>
