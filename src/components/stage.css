@@ -41,7 +41,7 @@
 }
 @media (min-width: 1024px) {
   .shell main.page.focus { padding: 0.75rem 2rem 1.5rem; }
-  .stage-mode .player-frame { max-height: max(200px, calc(100vh - 420px)); }
+  .stage-mode .player-frame { max-height: max(200px, calc(100vh - 470px)); }
   .stage .vs { align-self: start; margin-top: clamp(80px, 24vh, 260px); }
   .stage-top .back { font-size: 1rem; }
 }
