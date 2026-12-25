@@ -282,7 +282,7 @@ export function Stage({ state, act, busy, flash, settingsButton }: { state: Room
                 ) : (
                   <ClipProgress progress={heardSoFar ?? { elapsed: 0, total: clip }} playing={playing[side]} />
                 )}
-                {preview[side] && <p className="hint">지금은 30초 미리듣기만 나와요. 이 브라우저에서 스포티파이에 로그인하면 전체가 나와요</p>}
+                {preview[side] && <p className="muted small preview-note">지금은 30초 미리듣기만 나와요. 이 브라우저에서 스포티파이에 로그인하면 전체가 나와요</p>}
                 {playerError[side] && (
                   <p className="error small" role="alert">
                     {playerError[side].error}
