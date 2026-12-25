@@ -10,7 +10,7 @@ import { LineFigure } from "../components/LineFigure";
 import { CannotOpen, Notice, SlowNote } from "../components/States";
 import { reported, useRetry, useLost } from "../net";
 import { ProfileBar } from "../components/ProfileBar";
-import { ClipTime, ListenSettings } from "../components/ListenSettings";
+import { ClipTime } from "../components/ClipTime";
 import { FoldLabel } from "../components/FoldLabel";
 import { Dock } from "../components/Dock";
 import { Go } from "../components/Go";
@@ -445,13 +445,15 @@ export function Settings({ state, act, busy, flash }: { state: RoomState; act: A
   const { room } = state;
   const collecting = room.status === "collecting";
   const theme = !!state.theme;
-  // 토너먼트가 진행 중이면 지금 겨루는 곡의 시작 위치와 듣는 시간이 먼저다
+  // 토너먼트가 진행 중이면 듣는 시간이 먼저다. 시작 지점은 곡마다 진행 화면에서 끌어서 정한다
   const playing = !theme && room.status === "playing";
   const locked = theme || room.status === "playing" || room.status === "finished";
   const patch = (body: Record<string, unknown>) => act("", body, "PATCH");
   return (
     <div className="settings">
-      {playing && <ListenSettings state={state} act={act} busy={busy} flash={flash} />}
+      {playing && <div className="settings-grid">
+        <ClipTime state={state} act={act} busy={busy} />
+      </div>}
       {/* 주제 선곡은 라운드 결과에서 늘 낸 사람을 공개한다 */}
       {!theme && <label className="switch">
         <input type="checkbox" checked={room.showSubmitters} disabled={busy} onChange={(e) => patch({ showSubmitters: e.target.checked })} />
@@ -858,7 +860,7 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
     setBusy(true);
     try {
       const next = await api<RoomState>(`/rooms/${code}/entries`, {
-        body: { url: url.trim(), startSeconds: preview.platform === "youtube" ? start : 0, confirmed, replace },
+        body: { url: url.trim(), startSeconds: start, confirmed, replace },
         part: code,
         room: code,
       });
@@ -953,8 +955,7 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
               {w}
             </p>
           ))}
-          {preview.platform === "youtube" &&
-            !blocked &&
+          {!blocked &&
             (showStart ? (
               <div className="start-field">
                 <label className="row small" htmlFor="start-time">
@@ -985,7 +986,7 @@ export function AddSong({ code, onAdded, onDraft, mine, flash, replace, theme }:
                   window.setTimeout(() => timeRef.current?.focus(), 0);
                 }}
               >
-                시작 위치 정하기
+                시작 지점 정하기
               </button>
             ))}
           {preview.needsConfirm && !blocked && (

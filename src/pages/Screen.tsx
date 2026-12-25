@@ -245,7 +245,7 @@ function Listen({ state, tell }: { state: RoomState; tell: (song: ScreenSong | n
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const whole = !song ? 0 : Math.max(0, (info.durationSeconds ?? song.durationSeconds ?? 0) - (song.platform === "youtube" ? song.startSeconds : 0));
+  const whole = !song ? 0 : Math.max(0, (info.durationSeconds ?? song.durationSeconds ?? 0) - (info.preview ? 0 : song.startSeconds));
   const total = clip > 0 ? (whole > 0 ? Math.min(clip, whole) : clip) : whole;
   const elapsed = total > 0 ? Math.min(info.elapsedSeconds ?? 0, total) : (info.elapsedSeconds ?? 0);
   useEffect(() => {

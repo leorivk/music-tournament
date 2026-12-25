@@ -17,7 +17,7 @@ export function SongCard({ song, children, tag, top }: { song: Song; children?: 
         </div>
         <div className="song-sub">
           {song.artist && <span>{song.artist}</span>}
-          {song.platform === "youtube" && song.startSeconds > 0 && <span>{fmtTime(song.startSeconds)}부터</span>}
+          {song.startSeconds > 0 && <span>{fmtTime(song.startSeconds)}부터</span>}
         </div>
         {song.submitter && <div className="submitter">{song.submitter}</div>}
       </div>

@@ -466,7 +466,6 @@ async function buildPreview(env: Env, room: RoomRow, p: ParticipantRow, input: s
   const meta = platform === "youtube" ? await youtubeMeta(externalId, env.YOUTUBE_API_KEY) : await spotifyMeta(externalId);
 
   if (startOverride !== undefined) start = startOverride;
-  if (platform === "spotify") start = 0; // 스포티파이 임베드는 곡 중간부터 틀 수 없다
   if (meta.durationSeconds && start >= meta.durationSeconds) start = 0;
 
   const warnings: string[] = [];
@@ -572,7 +571,7 @@ async function getOwnEntry(env: Env, request: Request, room: RoomRow, entryId: s
   return e;
 }
 
-/** 토너먼트가 진행 중이면 호스트가 어느 곡이든 시작 위치를 바꿀 수 있다. 곡과 대진표, 고른 결과는 그대로다 */
+/** 토너먼트가 진행 중이면 호스트가 어느 곡이든 시작 지점을 바꿀 수 있다. 곡과 대진표, 고른 결과는 그대로다 */
 async function entryToTune(env: Env, request: Request, room: RoomRow, entryId: string): Promise<EntryRow> {
   if (isTheme(room) || room.status !== "playing") return getOwnEntry(env, request, room, entryId);
   await requireHost(env, request, room);
@@ -584,7 +583,7 @@ async function entryToTune(env: Env, request: Request, room: RoomRow, entryId: s
 async function updateEntry(env: Env, request: Request, room: RoomRow, entryId: string): Promise<Response> {
   const e = await entryToTune(env, request, room, entryId);
   const body = await readBody<{ startSeconds: number }>(request);
-  let start = e.platform === "youtube" ? clampInt(body.startSeconds, 0, 24 * 3600, e.start_seconds) : 0;
+  let start = clampInt(body.startSeconds, 0, 24 * 3600, e.start_seconds);
   if (e.duration_seconds && start >= e.duration_seconds) start = 0;
   await env.DB.prepare("UPDATE entries SET start_seconds = ? WHERE id = ?").bind(start, e.id).run();
   return json(await buildState(env, request, room));

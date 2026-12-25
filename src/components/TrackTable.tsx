@@ -61,7 +61,7 @@ export function TrackTable({ rows, noLabel }: { rows: TrackRow[]; noLabel?: stri
               <span className="track-title" title={song.title}>
                 {song.title}
               </span>
-              {song.platform === "youtube" && song.startSeconds > 0 && <span className="track-sub">{fmtTime(song.startSeconds)}부터</span>}
+              {song.startSeconds > 0 && <span className="track-sub">{fmtTime(song.startSeconds)}부터</span>}
             </span>
           </span>
           <span className="track-artist" role="cell" title={song.artist ?? ""}>
