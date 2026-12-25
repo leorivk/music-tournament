@@ -3,7 +3,8 @@
 function spotify(mount: HTMLElement, o: any, speed: number) {
   const on: Record<string, ((e: any) => void)[]> = {};
   const el = document.createElement("div");
-  el.style.cssText = `width:100%;height:${o.height}px;background:#1e3264;border-radius:12px`;
+  el.style.cssText = `width:100%;height:${o.height}px;background:#06526d;border-radius:12px;color:#fff;display:flex;align-items:center;padding:0 16px;box-sizing:border-box;font:700 14px sans-serif`;
+  el.textContent = "스포티파이 플레이어 자리";
   mount.replaceWith(el);
   let at = (o.startAt ?? 0) * 1000;
   let paused = true;
