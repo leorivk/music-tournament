@@ -1,0 +1,54 @@
+/* 대진표. 한 칸(곡 하나)의 높이 --s 하나로 판, 선, 자리가 모두 정해진다 */
+.bracket { --s: 2.3em; --box: var(--surface-2); --rule: var(--raised); margin-top: 0.75rem; }
+.sheet .bracket { --box: var(--card); --rule: #3d3d3d; margin-top: 0; }
+
+.br-match { position: relative; border-radius: 0.5em; background: var(--box); }
+.br-slot { display: flex; align-items: center; gap: 0.55em; height: var(--s); padding: 0 0.6em 0 0.35em; min-width: 0; }
+.br-slot + .br-slot { box-shadow: inset 0 1px 0 var(--rule); }
+.br-slot img, .br-blank, .br-wait img { width: 1.65em; height: 1.65em; border-radius: 0.25em; object-fit: cover; flex: none; background: var(--raised); }
+.br-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-slot.win { font-weight: 700; }
+.br-slot.lose { color: var(--faint); font-weight: 400; }
+.br-slot.lose img { opacity: 0.4; }
+.br-champ { flex: none; padding: 0.1em 0.6em; border-radius: 9999px; background: var(--text); color: var(--bg); font-size: 0.8em; font-weight: 700; }
+/* 아직 안 정해진 판은 자리만 */
+.br-match.empty { background: none; box-shadow: inset 0 0 0 1px var(--rule); }
+/* 지금 겨루는 판 */
+.br-match.now { background: var(--raised); outline: 2px solid var(--text); }
+.sheet .br-match.now { background: #3d3d3d; }
+.br-match.now .br-slot { font-weight: 700; }
+.br-match.now .br-slot + .br-slot { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+.br-now { position: absolute; right: 0.7em; top: 0; transform: translateY(-55%); z-index: 1; padding: 0.15em 0.7em; border-radius: 9999px; background: var(--text); color: var(--bg); font-size: 0.8em; font-weight: 700; line-height: 1.35; }
+
+/* 넓은 화면: 남는 폭을 라운드끼리 나눠 쓴다 */
+.br-tree {
+  --reach-w: calc(var(--reach) * var(--s));
+  font-size: 0.9375rem; display: grid; grid-template-columns: repeat(var(--rounds), minmax(9.5em, 1fr)); column-gap: var(--reach-w);
+  overflow-x: auto; padding: 0.2rem 0.2rem 0.4rem;
+}
+/* 창에서는 되도록 스크롤 없이 다 보이게 글자 크기를 높이에 맞춘다 */
+.sheet .br-tree { font-size: clamp(0.8125rem, calc((94vh - 8.5rem) / (var(--rows) * 2.3 + 1)), 1.0625rem); }
+.br-col { min-width: 0; }
+.br-col h4 { display: flex; align-items: baseline; gap: 0.6em; height: 2.2em; font-size: 1em; color: var(--muted); white-space: nowrap; }
+.br-col h4.at { color: var(--text); }
+.br-col h4 span { font-size: 0.875em; font-weight: 400; color: var(--muted); }
+.br-lane { position: relative; height: calc(var(--rows) * var(--s)); }
+.br-lane .br-match { position: absolute; left: 0; right: 0; top: calc(var(--top) * var(--s)); }
+.br-lane svg { position: absolute; left: 100%; top: 0; width: var(--reach-w); height: 100%; fill: none; stroke: #4a4a4a; pointer-events: none; }
+.br-col:last-child svg { display: none; }
+.br-lane path { stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.br-lane path.went { stroke: var(--text); }
+@media (min-width: 1600px) { .sheet .br-tree { font-size: clamp(0.875rem, calc((94vh - 8.5rem) / (var(--rows) * 2.3 + 1)), 1.5rem); } }
+
+/* 폰: 라운드 하나씩 */
+.br-rounds { --s: 2.75rem; display: flex; flex-direction: column; gap: 1rem; }
+.br-rounds .br-slot img, .br-rounds .br-blank { width: 2rem; height: 2rem; }
+.br-tabs { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0 -1rem; padding: 0 1rem; scrollbar-width: none; position: relative; }
+.br-tabs button, .sheet .br-tabs button { flex: none; min-height: 44px; padding: 0 1rem; background: none; color: var(--muted); font-size: 0.9375rem; font-weight: 700; }
+.br-tabs button[aria-pressed="true"], .sheet .br-tabs button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+.br-group { display: flex; flex-direction: column; gap: 0.75rem; position: relative; }
+.br-group.pair { padding-right: 1.35rem; }
+/* 두 판의 가운데를 잇는 선 */
+.br-group.pair::after { content: ""; position: absolute; right: 0.35rem; width: 1rem; top: var(--s); bottom: var(--s); border: 2px solid #4a4a4a; border-left: 0; border-radius: 0 0.6rem 0.6rem 0; }
+.br-wait { display: flex; align-items: center; gap: 0.5rem; min-width: 0; margin: -0.15rem 0 0; padding-left: 0.35rem; color: var(--muted); font-size: 0.875rem; }
+.br-wait > span:first-child { flex: none; }

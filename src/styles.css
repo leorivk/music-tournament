@@ -224,8 +224,6 @@ button.left { align-self: flex-start; }
 .keys { text-align: center; color: var(--muted); font-size: 0.875rem; }
 /* 낮은 화면에서도 고르기 버튼이 첫 화면에 들어오게 영상 높이를 줄인다 */
 .stage-mode .player-frame { max-height: max(200px, calc(100vh - 430px)); width: 100%; }
-.stage .bracket-match { font-size: 0.875rem; }
-.stage .bracket-round { min-width: 190px; }
 kbd {
   display: inline-block; min-width: 1.4rem; padding: 0.05rem 0.4rem; border-radius: 4px;
   background: var(--surface-2); box-shadow: var(--inset); font: inherit; font-size: 0.75rem; text-align: center;
@@ -244,14 +242,6 @@ kbd {
 .champion-player.youtube { aspect-ratio: 16 / 9; }
 
 details.card summary { cursor: pointer; font-weight: 700; }
-.bracket { display: flex; gap: 1rem; overflow-x: auto; margin-top: 0.75rem; padding-bottom: 0.3rem; }
-.bracket-round { min-width: 150px; display: flex; flex-direction: column; gap: 0.5rem; }
-.bracket-match { background: var(--surface-2); border-radius: 6px; overflow: hidden; font-size: 0.75rem; }
-.bracket-match.current { box-shadow: 0 0 0 1px var(--accent) inset; }
-.slot { padding: 0.35rem 0.55rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.slot + .slot { border-top: 1px solid var(--card); }
-.slot.win { font-weight: 700; }
-.slot.lose { color: var(--faint); }
 
 .toast {
   position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%);
