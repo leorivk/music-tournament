@@ -147,6 +147,25 @@ export async function seed(scene: string): Promise<Seeded> {
     return { path: "/admin", me };
   }
 
+  // 대진표만: b-<곡 수>-<정해진 판 수>. 대진표가 열린 채로 보인다
+  const br = scene.match(/^b-(\d+)-(\d+)$/);
+  if (br) {
+    const [n, done] = [Number(br[1]), Number(br[2])];
+    const code = await make(me, TITLE, "tournament");
+    await joinAll(code, four);
+    const ps = [me, ...four];
+    await call("PATCH", `/rooms/${code}`, me.h, { perPerson: Math.max(2, Math.ceil(n / 5)), maxSize: 32, showSubmitters: true });
+    for (let i = 0; i < n; i++) await submit(code, ps[i % 5], i);
+    await call("POST", `/rooms/${code}/reveal`, me.h, {});
+    await call("POST", `/rooms/${code}/start`, me.h, { size: 32 });
+    for (let k = 0; k < done; k++) {
+      const s = await state(code, me.h);
+      if (s.room.status !== "playing") break;
+      await call("POST", `/rooms/${code}/matches/${s.bracket.currentMatchId}`, me.h, { side: k % 3 === 1 ? "b" : "a" });
+    }
+    return { path: `${R(code)}#bracket`, me, guest: b, code };
+  }
+
   const m = scene.match(/^(t|m)-(host|guest|new|join|late|tv)-?([a-z]*)$/);
   if (!m) throw new Error(`없는 장면: ${scene}`);
   const [, mode, who, at] = m;

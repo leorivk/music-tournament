@@ -56,6 +56,14 @@ async function start() {
   await import("../main");
   if (flag("bar") !== "0") (await import("./bar")).mountBar();
 
+  if (location.hash === "#bracket") {
+    const t = setInterval(() => {
+      const b = [...document.querySelectorAll<HTMLButtonElement>(".stage-top button")].find((x) => x.textContent === "대진표");
+      const f = [...document.querySelectorAll<HTMLElement>("details.fold:not([open]) summary")].find((x) => x.textContent?.includes("대진표"));
+      if (b ?? f) clearInterval(t), (b ?? f)!.click();
+    }, 300);
+  }
+
   // 여러 화면을 한꺼번에 찍을 때: 큰 화면의 첫 버튼을 대신 누른다
   if (flag("tvgo") && location.pathname.startsWith("/tv/")) {
     const t = setInterval(() => {
