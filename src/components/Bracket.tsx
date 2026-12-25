@@ -15,10 +15,11 @@ export function Bracket(props: Props) {
 function Match({ m, data, songs, style }: Props & { m: MatchView; style?: CSSProperties }) {
   const now = m.id === data.currentMatchId;
   const ref = useRef<HTMLDivElement>(null);
+  // 열 때 한 번만. 다음 대결로 넘어갈 때마다 옮기면 보던 화면이 튄다
   useEffect(() => {
     // 새 브라우저에서는 값을 돌려주는 함수라, 그대로 돌려주면 창을 닫을 때 화면이 멈춘다
     if (now) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [now]);
+  }, []);
   return (
     <div ref={ref} className={`br-match${now ? " now" : ""}${!m.a && !m.b ? " empty" : ""}`} style={style}>
       {now && <span className="br-now">지금</span>}
