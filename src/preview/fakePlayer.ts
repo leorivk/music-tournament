@@ -22,7 +22,8 @@ function spotify(mount: HTMLElement, o: any, speed: number) {
     play: () => ((started = true), go(false)),
     pause: () => go(true),
     togglePlay: () => go(!paused),
-    seek: (s: number) => started && setTimeout(() => ((at = s * 1000), say()), 120),
+    seek: (s: number) => started && s && setTimeout(() => ((at = s * 1000), say()), 120),
+    restart: () => ((started = true), (at = 0), go(false)),
     destroy: () => (clearInterval(timer), el.remove()),
   };
 }
