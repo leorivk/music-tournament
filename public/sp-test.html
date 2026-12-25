@@ -11,7 +11,7 @@ window.onSpotifyIframeApiReady = function (api) {
   api.createController(document.getElementById("box"), { uri: A, width: "100%", height: 152 }, function (k) {
     c = k; log("controller: " + Object.getOwnPropertyNames(Object.getPrototypeOf(k)).join(","));
     ["ready", "playback_started", "error"].forEach(function (n) { k.addListener(n, function (e) { log(n + " " + JSON.stringify(e && e.data)); }); });
-    k.addListener("playback_update", function (e) { var d = e.data, s = d.isPaused + "/" + d.isBuffering + "/" + d.duration; if (s !== last || Date.now() - lastAt > 1000) { last = s; lastAt = Date.now(); log("update " + JSON.stringify(d)); } });
+    k.addListener("playback_update", function (e) { var d = e.data, s = d.isPaused + "/" + d.isBuffering + "/" + d.duration; if (s !== last || Date.now() - lastAt > 1000) { last = s; lastAt = Date.now(); log("update " + (d.isPaused ? "멈춤 " : "") + (d.isBuffering ? "버퍼 " : "") + d.position + "/" + d.duration); } });
   });
 };
 b("play", function () { c.play(); }); b("pause", function () { c.pause(); }); b("resume", function () { c.resume(); });
@@ -20,4 +20,9 @@ b("loadUri startAt60", function () { c.loadUri(A, false, 60); });
 b("loadUri startAt60 play", function () { c.loadUri(A, false, 60); c.play(); });
 b("loadEntity startAt60", function () { c.loadEntity && c.loadEntity(A, false, 60); });
 b("seek60 play", function () { c.seek(60); c.play(); });
+b("loadUri 12", function () { c.loadUri(A, false, 12); });
+b("loadUri 12 play", function () { c.loadUri(A, false, 12); c.play(); });
+b("loadEntity 12 play", function () { c.loadEntity(A, false, 12); c.play(); });
+b("seek10 play", function () { c.seek(10); c.play(); });
+b("play seek10", function () { c.play(); c.seek(10); });
 </script>
